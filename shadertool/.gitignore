@@ -1,0 +1,5 @@
+corpus/
+out/
+__pycache__/
+.listing.txt
+.sources.json

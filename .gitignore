@@ -1,0 +1,81 @@
+# --- Never publish Sony material or anything derived from the game ---
+*.elf
+*.self
+*.suprx
+*.bin
+*.pkg
+*.gxp
+*.psarc
+*.spv
+eboot*
+gen/
+gen*/
+meta/decomp/
+meta/ghidra_proj/
+meta/zrif.txt
+meta/bakeoff/
+meta/shots/
+shadertool/corpus/
+shadertool/out/
+# user's game data / Vita filesystem
+vita/
+ux0/
+PCSA00011/
+run_snapshot/
+
+# --- Game-derived tables (regenerate from your own dump with the tools) ---
+meta/functions.json
+meta/jumptables.json
+meta/imports*.json
+meta/exports.json
+meta/summary.md
+meta/patches_*.json
+recomp/test/fp/encodings.json
+recomp/test/fp/fp_forms.json
+recomp/test/fp/prompts/
+
+# --- Private / local tooling and notes ---
+*.key
+*.log
+prompts/
+.mind/
+.claude/
+meta/agent_*.log
+meta/vita_reference.md
+PROGRESS.md
+tools/bakeoff.py
+tools/bakeoff_check.py
+
+# --- Reference checkout (clone separately) ---
+vita3k/
+
+# --- Third-party sources fetched at build time ---
+third_party/*/
+runtime/media/third_party/fdk-aac/
+runtime/media/third_party/faad2/
+
+# --- Build outputs ---
+build*/
+**/build/
+*.exe
+*.dll
+*.o
+*.a
+*.so
+*.apk
+*.pyc
+__pycache__/
+.gradle/
+local.properties
+android/nativebuild/
+android/jnilibs-dev/
+android/jnilibs-rel/
+android/logs/
+android/friend_package/
+android/emu.log
+android/app/.cxx/
+.cxx/
+*.rar
+meta/license_audit.md
+meta/aac_replacement.md
+meta/feedback_s25_1.md

@@ -1,0 +1,15 @@
+# Standalone test harness for runtime/media + runtime/input (no game, no core runtime needed).
+#   cmake -S <repo>/runtime/media/test -B <build> -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake_minimum_required(VERSION 3.20)
+project(media_test C CXX)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_CXX_STANDARD 17)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+set(RT ${CMAKE_CURRENT_SOURCE_DIR}/../..)
+add_subdirectory(${RT}/media media_build)
+add_subdirectory(${RT}/input input_build)
+add_executable(media_test test_main.c test_stubs.c ${RT}/core/psarc.c ${RT}/core/inflate.c)
+target_include_directories(media_test PRIVATE ${RT} ${RT}/media ${RT}/core)
+target_link_libraries(media_test PRIVATE -Wl,--whole-archive rt_media rt_input -Wl,--no-whole-archive pthread m stdc++)

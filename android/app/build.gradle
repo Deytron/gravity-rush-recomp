@@ -1,0 +1,73 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.gravityport.app'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+    ndkVersion '27.0.12077973'
+
+    defaultConfig {
+        applicationId 'com.gravityport.app'
+        minSdk 29
+        targetSdk 35
+        versionCode 2
+        versionName '0.2.0'
+
+        ndk {
+            // -Pabis=x86_64 (or arm64-v8a) builds one ABI only (the generated code takes a while per ABI)
+            abiFilters.addAll((project.findProperty('abis') ?: 'arm64-v8a,x86_64').split(',').collect { it.trim() })
+        }
+
+        if (!project.hasProperty('prebuilt')) {
+            externalNativeBuild {
+                cmake {
+                    cppFlags '-std=c++17'
+                    arguments '-DANDROID_STL=c++_static', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON',
+                            "-DGR_GEN_DIR=${project.findProperty('genDir') ?: 'gen'}"   // -PgenDir=gen60 | gen60s2
+                }
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            debuggable true
+            jniDebuggable true
+        }
+        release {
+            // optimised, non-debuggable, signed with the debug key so it installs over earlier debug APKs (keeps game data)
+            signingConfig signingConfigs.debug
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    if (project.hasProperty('prebuilt')) {
+        // dev shortcut: -Pprebuilt=<dir with <abi>/libgravityport.so> skips the (slow) CMake build in Gradle
+        sourceSets.main.jniLibs.srcDirs = [project.property('prebuilt')]
+    } else {
+        externalNativeBuild {
+            cmake {
+                path file('src/main/cpp/CMakeLists.txt')
+                version '3.31.6'
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true   // libs are compressed in the APK (two ~50 MB libs: 30 fps + 60 fps) and extracted at install
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.15.0'
+}

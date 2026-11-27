@@ -1,0 +1,150 @@
+# Shader ABI between the GXM runtime (runtime/gxm) and the GXP->SPIR-V translator (shadertool)
+
+Status: v1 (authoritative; the runtime implements exactly this). Vulkan 1.1 SPIR-V (1.3 max), one SPIR-V module per
+GXP program, entry point `main`, execution model Vertex or Fragment. Keep this file in sync with
+`runtime/gxm/gxm_shader.cpp` and `runtime/gxm/gxm_vk.cpp` (pipeline layout).
+
+## 1. Identifying / loading a shader
+
+* A GXP program (`SceGxmProgram`, magic `GXP\0`) is identified by
+  `hash = FNV-1a 64-bit over bytes [0, header.size)` where `header.size` is the little-endian u32 at byte offset 8
+  (documented as "size of file, ignoring padding at the end after the parameter table").
+  FNV-1a 64: `h = 0xcbf29ce484222325; for each byte b: h ^= b; h *= 0x100000001b3;` printed as 16 lowercase hex digits.
+  (`<hash>` below.) The runtime logs the hash of every registered program; the translator must use the same range.
+* Files: `shadertool/out/<hash>.spv` (required, raw SPIR-V words, little endian) and `shadertool/out/<hash>.json`
+  (optional but recommended; see §7). Directory lookup order: env `GR_SHADER_DIR`, then the compile-time
+  `GXM_DEFAULT_SHADER_DIR` (= `<port>/shadertool/out`), then `<plat_data_root>/shaders`.
+* If `<hash>.spv` is missing, the runtime logs `GXM: missing shader <hash> (vertex|fragment, N params)` once and
+  substitutes a fallback shader (vertex: pass-through of attribute location 0 as position; fragment: magenta) so the
+  game keeps running. Every missing hash is appended to `<data_root>/missing_shaders.txt`.
+* Vertex and fragment modules are independent (no combined/specialised variants). Anything that depends on the *vertex
+  program's* attribute formats or on blend state is done by the runtime in fixed function (see §3, §6).
+
+## 2. Descriptor sets and push constants (one pipeline layout for every draw)
+
+```glsl
+// set 0, binding 0 : ALL uniform data of the draw (vertex + fragment), one ring buffer, bound once per frame.
+layout(std430, set = 0, binding = 0) readonly buffer GxmRing { uvec4 ring[]; };   // raw bits; bitcast as needed
+// set 1: textures. Vertex stage uses bindings 16..31, fragment stage bindings 0..15.
+layout(set = 1, binding = U)        uniform sampler2D   fragTex_U;     // fragment texture unit U (0..15)
+layout(set = 1, binding = U)        uniform samplerCube fragCube_U;    // if the GXP sampler is a cube sampler
+layout(set = 1, binding = 16 + U)   uniform sampler2D   vertTex_U;     // vertex texture unit U (0..15)
+// push constants (VERTEX|FRAGMENT, 96 bytes)
+layout(push_constant) uniform GxmPC {
+    uint ub_base[16];   // [0..7]  vertex  slots, [8..15] fragment slots; value = base index into ring[] in VEC4 units
+    vec4 fb;            // x = render scale s (default 2.0), y = 1/s, z = target width in pixels (already scaled), w = target height (scaled)
+    vec4 zv;            // x = z_offset, y = z_scale (GXM viewport depth transform), zw = 0
+} pc;
+```
+
+* A descriptor binding that a shader does not declare is simply unused; undeclared bindings are fine. A sampler binding
+  declared as `sampler2D` gets a 2D view, `samplerCube` a cube view (the runtime decides from the GXP sampler
+  parameter: `semantic_index >> 4 & 1` = cube). Unbound units get a 1x1 white dummy of the right dimension.
+* Texture sampling convention: the runtime has already applied the GXM texture swizzle/format conversion, so the
+  shader just samples RGBA as float. Texture v=0 is the first row of the Vita texture (same as Vulkan; no flip).
+  Filtering / address modes / lod bias come from the GXM texture object (runtime builds the `VkSampler`).
+  Shadow/depth textures are plain `sampler2D` returning the depth in `.r`.
+* UNIFORM BUFFER SLOTS. GXM buffer index `i` (0..13 user buffers, 14 = default uniform buffer) maps to slot
+  `i` for `i <= 6` and slot `7` for the default buffer (14). User buffers 7..13 are not supported (logged).
+  Vertex slots are `ub_base[0..7]`, fragment slots `ub_base[8..15]`. The runtime copies, at draw time, the guest memory
+  (the pointer given to `sceGxmSetVertexUniformBuffer`/reserved default buffer) into the ring and writes the
+  vec4 index into `ub_base`. Slots not bound have the value 0xFFFFFFFF (shader must not read them).
+  GXP "SA/PA register offset" `w` (in 32-bit words) inside buffer slot `s` is read as
+  `ring[pc.ub_base[s] + (w >> 2)][w & 3]`. Parameter `resource_index` of a UNIFORM-category parameter is the word
+  offset into the *default* uniform buffer (container index 14). Floats are stored as IEEE-754 bits (as the guest
+  wrote them via `sceGxmSetUniformDataF`), so `uintBitsToFloat(ring[..][..])` gives the float. Half-float/int params
+  are raw bits at the offsets the GXP says.
+* The ring is also padded: reads up to 64 KiB past a slot base never fault (but contain stale data).
+
+## 3. Vertex stage interface
+
+* Inputs: `layout(location = L) in <type> name;`. `L` = rank of the attribute among the program's
+  ATTRIBUTE-category parameters sorted by ascending `resource_index` (0,1,2,...). (JSON `attributes[].location` must
+  equal this rank.) Array attributes occupy consecutive locations.
+  Type: `float`/`vec2`/`vec3`/`vec4` for param types F32/F16/C10 (and also for 8/16-bit types when the game uses a
+  *normalised or scaled* format), `uint/uvec*` for U32/U16/U8, `int/ivec*` for S32/S16/S8 where the GXP
+  parameter type says so. Component count = the GXP parameter `component_count`. The runtime picks the VkFormat:
+  float shader inputs get UNORM/SNORM/USCALED/SSCALED/SFLOAT of the game's `SceGxmAttributeFormat`; integer shader
+  inputs get UINT/SINT. Missing components follow Vulkan rules (0,0,0,1).
+* Outputs (all `vec4`, smooth interpolation unless noted), fixed locations = bit index in the GXP vertex-output mask:
+
+  | location | meaning                       | | location | meaning     |
+  |----------|-------------------------------|-|----------|-------------|
+  | 0        | COLOR0                        | | 3 + n    | TEXCOORDn (n = 0..9) -> locations 3..12 |
+  | 1        | COLOR1                        | | builtin  | `gl_Position`, `gl_PointSize` (PSIZE), `gl_ClipDistance[0..7]` (CLIP0..7) |
+  | 2        | FOG (in .x)                   | |          |             |
+
+* `gl_Position`: write the raw GXM clip-space position **with the depth viewport transform applied**:
+  `z' = (pc.zv.x + pc.zv.y * (pos.z / pos.w)) * pos.w` (so the Vulkan clip volume is z in [0,w], viewport depth 0..1).
+  Do NOT flip Y: the runtime sets a negative-height Vulkan viewport reproducing GXM's window mapping exactly
+  (`win_x = xOff + xScale*ndc_x`, `win_y = yOff + yScale*ndc_y`, yScale normally negative).
+* Instance/vertex index: `gl_VertexIndex` -> GXM index; `gl_InstanceIndex` as-is (the runtime draws with
+  `firstVertex = 0, baseVertex = 0`; the GXM index buffer values are used unchanged).
+* Features guaranteed: shaderClipDistance, shaderFloat64 NOT guaranteed (don't use), 16-bit storage NOT guaranteed
+  (do FP16 arithmetic in fp32; `RelaxedPrecision` decorations are fine).
+
+## 4. Fragment stage interface
+
+* Inputs: `layout(location = k) in vec4 ...` with the same location numbering as the vertex outputs
+  (COLOR0=0, COLOR1=1, FOG=2, TEXCOORDn=3+n). Declare only the inputs the fragment GXP consumes (the vertex shader
+  may write more; extra outputs are legal in Vulkan, missing ones are not: the runtime guarantees the vertex module
+  writes every location the fragment module reads only if the translator declared them - if the vertex GXP lacks a
+  varying, reads give undefined values; the translator should still declare it).
+  `gl_FragCoord`: window position in *scaled* pixels; to get Vita pixel coordinates multiply by `pc.fb.y`.
+  `gl_PointCoord` for SPRITECOORD.
+* Output: `layout(location = 0) out vec4 outColor;` always `vec4` float; the runtime renders into RGBA8 UNORM targets
+  (or whatever the color surface requires) and handles blending/color mask/formats. Depth replace -> `gl_FragDepth`
+  (declare `DepthReplacing`). `discard` -> `OpKill` (or demote).
+* The translator should not emit the GXM "fixed-function" alpha/blend; blending is in the pipeline.
+
+## 5. What the runtime guarantees per draw
+
+Pipeline layout: set0 = {ring SSBO (vertex+fragment)}, set1 = {32 combined image samplers}, push constants 96 bytes.
+Dynamic state: viewport, scissor, depth bias, stencil compare/write mask/reference, blend constants unused.
+Everything else (cull, polygon mode, depth/stencil, blend, topology, vertex layouts) is baked into pipeline objects
+cached by a state hash (+ VkPipelineCache persisted to `<data_root>/pipeline_cache.bin`).
+
+## 6. Conventions the translator can rely on
+
+* Render target scale factor s (default 2) is applied to viewport/scissor only; shaders see scaled `gl_FragCoord`
+  and `pc.fb`.
+* sRGB/gamma texture modes, texture swizzles, palettes, compressed formats: decoded/handled in the runtime.
+* Vertex attribute normalisation/conversion: runtime (VkFormat), see §3.
+* Depth/stencil/blend/alpha-to-coverage/MSAA: runtime.
+
+## 7. JSON sidecar (`<hash>.json`, all fields optional, extra fields ignored)
+
+```json
+{
+  "hash": "0123456789abcdef", "stage": "vertex", "entry": "main",
+  "attributes": [ { "name": "aPosition", "resource_index": 0, "location": 0 } ],
+  "samplers":   [ { "unit": 0, "dim": "2d" } ],
+  "uniform_buffers": [ { "index": 14, "words": 64 } ],
+  "notes": "free text"
+}
+```
+The runtime only *validates* attribute locations and sampler dims against the GXP; it logs a warning on mismatch and
+trusts the GXP. If the file is absent the runtime uses the rank rule of §3.
+
+## 8. Test shaders
+
+`runtime/gxm/test/shaders/*.vert|*.frag` are GLSL written against this ABI (compiled with the NDK's `glslc`,
+checked in as `.spv`); use them as templates for what a translated module should look like.
+
+## 9. Implementation notes (runtime v1)
+* The `<hash>.json` sidecar is parsed only for `fb_fetch` (see section 10); everything else is derived from the GXP header.
+* Uniform array layout inside a buffer follows `sceGxmSetUniformDataF`: element stride = components*size, padded to 8 bytes for float
+  parameters / 4 bytes otherwise (arrays of vec3 therefore have a 16-byte stride); scalars occupy a full 32-bit word.
+* Missing `.spv` -> draws using that program are skipped (env `GXM_SKIP_MISSING=0` still skips: no fallback module yet) and the hash is appended to `<data_root>/missing_shaders.txt`.
+* Env: `GR_SHADER_DIR`, `GXM_SCALE`/`GR_SCALE` (render scale, default 2), `GXM_VALIDATION=1`, `GXM_GPU=<index>`, `GXM_COLOR_LOAD=0` (don't load color at scene start).
+
+## 10. Framebuffer fetch (programmable blending) - implemented
+* Fragment modules with JSON `"fb_fetch": true` (runtime fallback if no JSON: GXP flag FRAGCOLOR_USED) declare
+  `layout(input_attachment_index = 0, set = 1, binding = 32) uniform subpassInput fb_in;`. Set 1 binding 32 is an INPUT_ATTACHMENT descriptor
+  (fragment stage) bound to the scene's current colour attachment (layout GENERAL). Pipelines of such programs have fixed-function blending disabled
+  (colour write mask kept).
+* A target that has ever seen an fb_fetch draw is rendered with an "fbf" render pass variant (colour attachment layout GENERAL, subpass input attachment 0).
+  The first fb_fetch draw into a target splits the scene once (end pass, LOAD-continue in the fbf variant); afterwards the hint is remembered per target.
+* Device paths (logged at start: "framebuffer fetch path: ..."): **A** VK_EXT/ARM_rasterization_order_attachment_access when the device exposes it
+  (Adreno/Mali): subpass flag + colour-blend flag, no barriers. **B** otherwise (e.g. NVIDIA): subpass self-dependency + a by-region
+  memory barrier before every fb_fetch draw. Env `GXM_FBFETCH=B` forces B. Path A has not been run on a device yet (only B tested on an RTX 3060).

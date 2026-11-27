@@ -1,0 +1,387 @@
+--- a/runtime/platform.h
++++ b/runtime/platform.h
+@@ -42,6 +42,7 @@
+     PLAT_BTN_PS = 0x00010000,
+ };
+ typedef struct PlatTouch { int id; float x, y; } PlatTouch;   /* x,y normalized 0..1 over the panel */
++#define PLAT_INPUT_HAS_QUAT 1
+ typedef struct PlatInput {
+     uint64_t timestamp_us;
+     uint32_t buttons;                 /* PLAT_BTN_* */
+@@ -49,8 +50,13 @@
+     int      front_count, back_count;
+     PlatTouch front[8], back[4];
+     float    gyro[3];                 /* rad/s, Vita device axes (x right, y up, z towards viewer) */
+-    float    accel[3];                /* in g, Vita device axes */
++    float    accel[3];                /* specific force in g, screen axes (flat face-up = 0,0,+1) */
+     int      has_motion;              /* 1 if gyro/accel are real sensor data (or emulated by mouse) */
++    /* Optional hardware-fused orientation & sensor timestamps (zero-init safe for existing platforms) */
++    float    quat[4];                 /* {x, y, z, w} screen->world from TYPE_GAME_ROTATION_VECTOR */
++    int      has_quat;                /* 1 if quat[] is valid hardware-fused orientation */
++    int      motion_epoch;            /* incremented by platform on display rotation change or user recenter */
++    uint64_t motion_ts_us;            /* latest hardware sensor timestamp in us (0 = use wall clock) */
+ } PlatInput;
+ void plat_get_input(PlatInput *out);
+ 
+--- a/runtime/input/input.h
++++ b/runtime/input/input.h
+@@ -13,10 +13,12 @@
+  * Env GR_REAR_REGIONS="x0,y0,x1,y1;x0,y0,x1,y1" (read once at first use). */
+ void inp_set_rear_regions(const float (*rects)[4], int count);
+ 
++#define GR_INPUT_HAS_MOTION_EXT 1
++
+ /* ---- motion knobs (env defaults in brackets) ----
+  * gyro sensitivity multiplier [GR_GYRO_SENS=1.0], per-axis invert mask bit0=x bit1=y bit2=z [GR_GYRO_INVERT=0],
+  * accel sign applied to PlatInput.accel before it is turned into Vita convention [GR_ACCEL_SIGN=1, see PLATFORM_NEEDS.md],
+- * quaternion convention 0 = Vita3K-compatible offset (flat = 0,0,-1,0), 1 = plain identity-at-reset [GR_MOTION_QUAT_MODE=0],
++ * quaternion convention 1 = Vita identity-at-reset (flat = 0,0,0,+1), 0 = legacy 180-deg offset [GR_MOTION_QUAT_MODE=1],
+  * gyro unit scale applied to the reported angularVelocity [GR_GYRO_UNIT=1.0]. */
+ void inp_set_gyro_sensitivity(float s);
+ void inp_set_gyro_invert(int mask);
+@@ -25,14 +27,18 @@
+ void inp_set_gyro_unit(float s);
+ /* Re-measure the gyro bias: keep the device still for ~1 s after calling. */
+ void inp_calibrate_gyro(void);
++/* Recenter yaw (or full orientation if tilt correction is off) on the next motion update. */
++void inp_recenter_motion(void);
+ 
+-/* ---- helper for platform glue: Android sensor frame -> PlatInput gyro/accel convention ----
++/* ---- helpers for platform glue: Android sensor frame -> PlatInput convention ----
+  * android_accel in m/s^2 (TYPE_ACCELEROMETER, includes gravity), android_gyro in rad/s (TYPE_GYROSCOPE),
+  * both in the device's natural (portrait) frame. display_rotation = Surface.ROTATION_x (0,1,2,3).
+  * Output: PlatInput convention = screen axes (x right, y up, z towards viewer), accel in g with flat face-up = (0,0,+1),
+  * gyro in rad/s, right-handed. */
+ void inp_android_to_screen(const float android_accel[3], const float android_gyro[3], int display_rotation,
+                            float out_accel_g[3], float out_gyro[3]);
++/* Android TYPE_GAME_ROTATION_VECTOR {x,y,z,w} (natural device -> world) -> screen->world {x,y,z,w} = q_0 * q_z(-alpha). */
++void inp_android_quat_to_screen(const float android_quat[4], int display_rotation, float out_quat[4]);
+ 
+ /* ---- host/test side ---- */
+ /* Test hook: when set, replaces plat_get_input() (so tests need no platform). */
+--- a/runtime/input/input.c
++++ b/runtime/input/input.c
+@@ -43,7 +43,7 @@
+     g_accel_sign = envf("GR_ACCEL_SIGN", 1.0f);
+     g_gyro_unit = envf("GR_GYRO_UNIT", 1.0f);
+     g_gyro_invert = (int)envf("GR_GYRO_INVERT", 0);
+-    g_quat_mode = (int)envf("GR_MOTION_QUAT_MODE", 0);
++    g_quat_mode = (int)envf("GR_MOTION_QUAT_MODE", 1);
+     const char *r = getenv("GR_REAR_REGIONS");
+     while (r && *r && g_rear_n < 4) {
+         float a, b, c, d; int n = 0;
+@@ -81,6 +81,28 @@
+     default: oa[0] = ax; oa[1] = ay;  og[0] = gx;  og[1] = gy;  break;
+     }
+     oa[2] = az; og[2] = gz;
++}
++
++void inp_android_quat_to_screen(const float q[4], int rot, float out[4]) {
++    const double s = 0.70710678118654752440;
++    double x = q[0], y = q[1], z = q[2], w = q[3];
++    if (fabs(w) < 1e-7) {
++        double s2 = x*x + y*y + z*z;
++        w = (s2 < 1.0) ? sqrt(1.0 - s2) : 0.0;
++    }
++    double n = sqrt(x*x + y*y + z*z + w*w);
++    if (n < 1e-9) { out[0] = out[1] = out[2] = 0.f; out[3] = 1.f; return; }
++    x /= n; y /= n; z /= n; w /= n;
++    double ox, oy, oz, ow;
++    switch (rot & 3) {
++    case 1: ox = (x - y) * s; oy = (x + y) * s; oz = (z - w) * s; ow = (w + z) * s; break; /* ROTATION_90 */
++    case 2: ox = -y;          oy =  x;          oz = -w;          ow =  z;          break; /* ROTATION_180 */
++    case 3: ox = (x + y) * s; oy = (y - x) * s; oz = (z + w) * s; ow = (w - z) * s; break; /* ROTATION_270 */
++    default: ox = x;          oy =  y;          oz =  z;          ow =  w;          break; /* ROTATION_0 */
++    }
++    double on = sqrt(ox*ox + oy*oy + oz*oz + ow*ow);
++    if (on < 1e-9) { out[0] = out[1] = out[2] = 0.f; out[3] = 1.f; return; }
++    out[0] = (float)(ox / on); out[1] = (float)(oy / on); out[2] = (float)(oz / on); out[3] = (float)(ow / on);
+ }
+ 
+ static uint64_t now_us(void) { return rt_time_us(); }
+@@ -168,7 +190,11 @@
+ }
+ static void sceCtrlReadBufferPositive_(GuestCtx *c) { ctrl_buf(c, 0); }
+ static void sceCtrlReadBufferNegative_(GuestCtx *c) { ctrl_buf(c, 1); }
+-static void sceCtrlSetSamplingMode_(GuestCtx *c) { g_ctrl_mode = (int)ARG(0) ? 1 : 0; RET(0); }
++static void sceCtrlSetSamplingMode_(GuestCtx *c) {
++    int m = (int)ARG(0);
++    if (m < 0 || m > 2) { RET(0x80340001); return; }
++    g_ctrl_mode = m; RET(0);
++}
+ static void sceCtrlGetSamplingMode_(GuestCtx *c) { uint32_t p = ARG(0); if (p) rt_w32(c, p, (uint32_t)g_ctrl_mode); RET(0); }
+ 
+ /* ------------------------------------------------------------------ SceTouch */
+@@ -310,15 +336,34 @@
+     Quat r = qmul(qmul(c, p), q); o[0] = r.x; o[1] = r.y; o[2] = r.z;
+ }
+ 
++static Quat qconj(Quat q) { Quat r = { q.w, -q.x, -q.y, -q.z }; return r; }
++/* Gimbal-lock-free world-Z yaw-zeroing left-multiplier q_z(-psi) via horizontal +X projection. */
++static Quat compute_yaw_zero_offset(Quat q) {
++    double xw_x = 1.0 - 2.0 * (q.y*q.y + q.z*q.z);
++    double xw_y = 2.0 * (q.x*q.y + q.w*q.z);
++    double psi;
++    if (xw_x*xw_x + xw_y*xw_y > 1e-4) {
++        psi = atan2(xw_y, xw_x);
++    } else {
++        double yw_x = 2.0 * (q.x*q.y - q.w*q.z);
++        double yw_y = 1.0 - 2.0 * (q.x*q.x + q.z*q.z);
++        psi = atan2(-yw_x, yw_y);
++    }
++    Quat off = { cos(-psi * 0.5), 0.0, 0.0, sin(-psi * 0.5) };
++    return off;
++}
++static double clampd(double v, double lo, double hi) { return v < lo ? lo : (v > hi ? hi : v); }
++
+ static struct {
+     int sampling, tilt, deadband, bias_on, started_thread;
+     float angle_threshold;
+     Quat q;                       /* device -> reference frame, identity at reset & flat */
++    Quat q_offset;                /* yaw/reference offset for hardware-fused quaternion path */
+     double bias[3]; double still_t;
+-    uint64_t last_us, ts_us; uint32_t counter;
++    uint64_t last_us, ts_us, last_sensor_ts_us; uint32_t counter;
+     double gyro_raw[3], gyro[3], accel_spec[3];   /* latest, screen axes */
+-    int have_motion, need_reset;
+-} g_m = { 0, 1, 1, 1, 0, 8.0f, {1,0,0,0}, {0,0,0}, 0, 0, 0, 0, {0,0,0}, {0,0,0}, {0,0,1}, 0, 1 };
++    int have_motion, was_have_motion, last_epoch, need_reset;
++} g_m = { 0, 1, 1, 1, 0, 8.0f, {1,0,0,0}, {1,0,0,0}, {0,0,0}, 0, 0, 0, 0, 0, {0,0,0}, {0,0,0}, {0,0,1}, 0, 0, 0, 1 };
+ 
+ static void motion_reset_locked(void) {
+     double a[3] = { g_m.accel_spec[0], g_m.accel_spec[1], g_m.accel_spec[2] };
+@@ -336,21 +381,36 @@
+     cfg_init();
+     uint64_t t = now_us();
+     PlatInput in; get_input(&in);
+-    double dt = g_m.last_us ? (double)(t - g_m.last_us) * 1e-6 : 0.0;
++    double wall_dt = g_m.last_us ? (double)(t - g_m.last_us) * 1e-6 : 0.0;
+     g_m.last_us = t;
+-    if (dt > 0.1) dt = 0.1;
++    if (wall_dt > 0.1) wall_dt = 0.1;
++
++    if (!g_m.was_have_motion && in.has_motion) {
++        g_m.need_reset = 1;
++        g_m.last_sensor_ts_us = 0;
++    }
++    if (in.motion_epoch != 0 && in.motion_epoch != g_m.last_epoch) {
++        g_m.last_epoch = in.motion_epoch;
++        g_m.need_reset = 1;
++    }
++    g_m.was_have_motion = in.has_motion;
+     g_m.have_motion = in.has_motion;
++
+     if (in.has_motion) {
+         for (int i = 0; i < 3; i++) { g_m.gyro_raw[i] = in.gyro[i]; g_m.accel_spec[i] = in.accel[i] * g_accel_sign; }
+-    } else { memset(g_m.gyro_raw, 0, sizeof g_m.gyro_raw); g_m.accel_spec[0] = g_m.accel_spec[1] = 0; g_m.accel_spec[2] = 1; }
++    } else {
++        memset(g_m.gyro_raw, 0, sizeof g_m.gyro_raw);
++        g_m.accel_spec[0] = g_m.accel_spec[1] = 0; g_m.accel_spec[2] = 1;
++    }
+     double an = sqrt(g_m.accel_spec[0]*g_m.accel_spec[0] + g_m.accel_spec[1]*g_m.accel_spec[1] + g_m.accel_spec[2]*g_m.accel_spec[2]);
+-    if (g_m.need_reset) { motion_reset_locked(); g_m.need_reset = 0; }
++
+     /* slow automatic gyro bias tracking while the device is still */
+     double gb = sqrt(pow(g_m.gyro_raw[0]-g_m.bias[0], 2) + pow(g_m.gyro_raw[1]-g_m.bias[1], 2) + pow(g_m.gyro_raw[2]-g_m.bias[2], 2));
+     if (g_m.bias_on && in.has_motion && gb < 0.06 && fabs(an - 1.0) < 0.06) {
+-        g_m.still_t += dt;
+-        if (g_m.still_t > 0.4) for (int i = 0; i < 3; i++) g_m.bias[i] += (g_m.gyro_raw[i] - g_m.bias[i]) * fmin(1.0, 2.0 * dt);
++        g_m.still_t += wall_dt;
++        if (g_m.still_t > 0.4) for (int i = 0; i < 3; i++) g_m.bias[i] += (g_m.gyro_raw[i] - g_m.bias[i]) * fmin(1.0, 2.0 * wall_dt);
+     } else g_m.still_t = 0;
++
+     double w[3];
+     for (int i = 0; i < 3; i++) {
+         w[i] = (g_m.gyro_raw[i] - g_m.bias[i]) * g_gyro_sens;
+@@ -358,17 +418,56 @@
+     }
+     if (g_m.deadband && sqrt(w[0]*w[0] + w[1]*w[1] + w[2]*w[2]) < 0.004) w[0] = w[1] = w[2] = 0;
+     for (int i = 0; i < 3; i++) g_m.gyro[i] = w[i];
++
++    /* Hardware-fused orientation fast-path (Android TYPE_GAME_ROTATION_VECTOR) */
++    if (in.has_motion && in.has_quat && fabsf(g_gyro_sens - 1.0f) < 1e-4f && g_gyro_invert == 0) {
++        Quat q_in = { in.quat[3], in.quat[0], in.quat[1], in.quat[2] };
++        q_in = qnorm(q_in);
++        if (g_m.need_reset) {
++            g_m.q_offset = g_m.tilt ? compute_yaw_zero_offset(q_in) : qconj(q_in);
++            g_m.need_reset = 0;
++        }
++        g_m.q = qnorm(qmul(g_m.q_offset, q_in));
++        if (in.motion_ts_us > 0) g_m.last_sensor_ts_us = in.motion_ts_us;
++        g_m.ts_us = in.motion_ts_us ? in.motion_ts_us : t;
++        g_m.counter++;
++        return;
++    }
++
++    /* Fallback gyro+accel integrator */
++    if (g_m.need_reset) {
++        if (in.has_motion) {
++            motion_reset_locked();
++            g_m.need_reset = 0;
++        } else {
++            Quat id = {1, 0, 0, 0};
++            g_m.q = id;
++        }
++    }
++    double dt = wall_dt;
++    if (in.motion_ts_us > 0) {
++        if (g_m.last_sensor_ts_us == 0) {
++            dt = 0.0;
++        } else if (in.motion_ts_us <= g_m.last_sensor_ts_us) {
++            dt = 0.0; /* skip duplicate sample */
++        } else {
++            dt = (double)(in.motion_ts_us - g_m.last_sensor_ts_us) * 1e-6;
++            if (dt > 0.05) dt = 0.05;
++        }
++        g_m.last_sensor_ts_us = in.motion_ts_us;
++    }
+     if (dt > 0) {
+         g_m.q = qnorm(qmul(g_m.q, qexp(w[0]*dt, w[1]*dt, w[2]*dt)));
+-        if (g_m.tilt && in.has_motion && an > 0.7 && an < 1.3) {
++        if (g_m.tilt && in.has_motion && an > 0.85 && an < 1.15) {
+             double up[3] = { 0, 0, 1 }, est[3], a[3] = { g_m.accel_spec[0]/an, g_m.accel_spec[1]/an, g_m.accel_spec[2]/an };
+             qrot_inv(g_m.q, up, est);
+             double e[3] = { a[1]*est[2] - a[2]*est[1], a[2]*est[0] - a[0]*est[2], a[0]*est[1] - a[1]*est[0] };
+-            double kp = 2.0;
++            double kp = 0.5;
+             g_m.q = qnorm(qmul(g_m.q, qexp(e[0]*kp*dt, e[1]*kp*dt, e[2]*kp*dt)));
+         }
+     }
+-    g_m.ts_us = t; g_m.counter++;
++    g_m.ts_us = in.motion_ts_us ? in.motion_ts_us : t;
++    g_m.counter++;
+ }
+ 
+ #ifdef _WIN32
+@@ -406,24 +505,27 @@
+ static void sceMotionGetGyroBiasCorrection_(GuestCtx *c) { RET(g_m.bias_on); }
+ static void sceMotionSetAngleThreshold_(GuestCtx *c) {
+     float a = c->vfp.f[0];
+-    if (!(a >= 0 && a <= 45.0f)) { RET(0x80360006); return; }
++    if (!(a >= 0 && a <= 45.0f)) { RET(0x8036020A); return; }
+     g_m.angle_threshold = a; RET(0);
+ }
+ static void sceMotionGetAngleThreshold_(GuestCtx *c) { c->vfp.f[0] = g_m.angle_threshold; }   /* hard-float: returned in s0 */
+ static void sceMotionRotateYaw_(GuestCtx *c) {
+     float rad = c->vfp.f[0];
+     pthread_mutex_lock(&g_lock);
+-    g_m.q = qnorm(qmul(qexp(0, 0, rad), g_m.q));     /* yaw about the reference z axis */
++    Quat dy = qexp(0, 0, -(double)rad);              /* yaw about the reference z axis (Vita convention) */
++    g_m.q_offset = qnorm(qmul(dy, g_m.q_offset));
++    g_m.q = qnorm(qmul(dy, g_m.q));
+     pthread_mutex_unlock(&g_lock); RET(0);
+ }
+ 
+ static void put_f(GuestCtx *c, uint32_t a, float f) { rt_w32(c, a, rt_f2u(f)); }
+ 
+-static void basic_orientation(const double acc_vita[3], float out[3]) {
+-    double n = sqrt(acc_vita[0]*acc_vita[0] + acc_vita[1]*acc_vita[1] + acc_vita[2]*acc_vita[2]);
++/* Vita basicOrientation: dominant axis of screen-up (+specific force), flat face-up = (0, 0, +1). */
++static void basic_orientation(const double acc_spec[3], float out[3]) {
++    double n = sqrt(acc_spec[0]*acc_spec[0] + acc_spec[1]*acc_spec[1] + acc_spec[2]*acc_spec[2]);
+     out[0] = out[1] = out[2] = 0;
+     if (n < 0.3) return;
+-    double u[3] = { acc_vita[0]/n, acc_vita[1]/n, acc_vita[2]/n };
++    double u[3] = { acc_spec[0]/n, acc_spec[1]/n, acc_spec[2]/n };
+     double th = (double)g_m.angle_threshold * 3.14159265 / 180.0, ct = cos(th);
+     if (fabs(u[2]) > ct) { out[2] = u[2] > 0 ? 1.f : -1.f; return; }
+     if (fabs(u[0]) >= fabs(u[1])) out[0] = u[0] > 0 ? 1.f : -1.f; else out[1] = u[1] > 0 ? 1.f : -1.f;
+@@ -431,36 +533,57 @@
+ 
+ static void sceMotionGetState_(GuestCtx *c) {
+     uint32_t a = ARG(0);
+-    if (!a) { RET(0x80360002); return; }
+-    pthread_mutex_lock(&g_lock);
+-    if (!g_m.sampling) { pthread_mutex_unlock(&g_lock); RET(0x80360001); return; }
++    if (!a) { RET(0x80360209); return; }
++    pthread_mutex_lock(&g_lock);
++    if (!g_m.sampling) {
++        pthread_mutex_unlock(&g_lock);
++        /* Gravity Rush ignores return code: provide safe identity defaults on early call */
++        memset(G2H(a), 0, 248);
++        put_f(c, a + 12, -1.0f);
++        put_f(c, a + 52, 1.0f);
++        RET(0x80360206);
++        return;
++    }
+     motion_update_locked();
+     Quat q = g_m.q;
+-    if (g_quat_mode == 0) { Quat off = {0, 0, 0, -1}; q = qmul(off, q); }   /* Vita3K-compatible offset: flat = (x0,y0,z-1,w0) */
++    if (g_quat_mode == 0) { Quat off = {0, 0, 0, -1}; q = qmul(off, q); }   /* legacy 180-deg Z offset */
+     q = qnorm(q);
+-    double ac[3] = { -g_m.accel_spec[0], -g_m.accel_spec[1], -g_m.accel_spec[2] };   /* Vita convention */
+-    double w[3] = { g_m.gyro[0] * g_gyro_unit, g_m.gyro[1] * g_gyro_unit, g_m.gyro[2] * g_gyro_unit };
+-    uint64_t ts = g_m.ts_us; float bo[3]; basic_orientation(ac, bo);
++    const double kMaxGyro = 31.4159265358979323846; /* 10*pi rad/s */
++    double ac[3] = {
++        clampd(-g_m.accel_spec[0], -7.0, 7.0),
++        clampd(-g_m.accel_spec[1], -7.0, 7.0),
++        clampd(-g_m.accel_spec[2], -7.0, 7.0)
++    };
++    double w[3] = {
++        clampd(g_m.gyro[0] * g_gyro_unit, -kMaxGyro, kMaxGyro),
++        clampd(g_m.gyro[1] * g_gyro_unit, -kMaxGyro, kMaxGyro),
++        clampd(g_m.gyro[2] * g_gyro_unit, -kMaxGyro, kMaxGyro)
++    };
++    uint64_t ts = g_m.ts_us; float bo[3]; basic_orientation(g_m.accel_spec, bo);
+     pthread_mutex_unlock(&g_lock);
+     memset(G2H(a), 0, 248);
+     rt_w32(c, a, (uint32_t)ts);
+     for (uint32_t i = 0; i < 3; i++) { put_f(c, a + 4 + 4*i, (float)ac[i]); put_f(c, a + 16 + 4*i, (float)w[i]); }
+     put_f(c, a + 40, (float)q.x); put_f(c, a + 44, (float)q.y); put_f(c, a + 48, (float)q.z); put_f(c, a + 52, (float)q.w);
+-    double R[3][3] = {
+-        { 1 - 2*(q.y*q.y + q.z*q.z), 2*(q.x*q.y - q.z*q.w), 2*(q.x*q.z + q.y*q.w) },
+-        { 2*(q.x*q.y + q.z*q.w), 1 - 2*(q.x*q.x + q.z*q.z), 2*(q.y*q.z - q.x*q.w) },
+-        { 2*(q.x*q.z - q.y*q.w), 2*(q.y*q.z + q.x*q.w), 1 - 2*(q.x*q.x + q.y*q.y) } };
+-    for (uint32_t m = 0; m < 2; m++) for (uint32_t r = 0; r < 4; r++) for (uint32_t k = 0; k < 4; k++)
+-        put_f(c, a + 56 + 64*m + 16*r + 4*k, (r < 3 && k < 3) ? (float)R[r][k] : (r == 3 && k == 3 ? 1.f : 0.f));
++    /* SceUMatrix4 is column-major (col 0..3 linearly in memory) */
++    float M[16] = {
++        (float)(1 - 2*(q.y*q.y + q.z*q.z)), (float)(2*(q.x*q.y + q.w*q.z)),     (float)(2*(q.x*q.z - q.w*q.y)),     0.f,
++        (float)(2*(q.x*q.y - q.w*q.z)),     (float)(1 - 2*(q.x*q.x + q.z*q.z)), (float)(2*(q.y*q.z + q.w*q.x)),     0.f,
++        (float)(2*(q.x*q.z + q.w*q.y)),     (float)(2*(q.y*q.z - q.w*q.x)),     (float)(1 - 2*(q.x*q.x + q.y*q.y)), 0.f,
++        0.f,                                0.f,                                0.f,                                1.f
++    };
++    for (uint32_t m = 0; m < 2; m++) for (uint32_t k = 0; k < 16; k++)
++        put_f(c, a + 56 + 64*m + 4*k, M[k]);
+     for (uint32_t i = 0; i < 3; i++) put_f(c, a + 188 + 4*i, bo[i]);
+     rt_w64(c, a + 200, ts);
+     RET(0);
+ }
+ static void sceMotionGetSensorState_(GuestCtx *c) {
+     uint32_t a = ARG(0); int n = (int)ARG(1);
+-    if (!a || n < 1) { RET(0x80360002); return; }
+-    pthread_mutex_lock(&g_lock);
+-    if (!g_m.sampling) { pthread_mutex_unlock(&g_lock); RET(0x80360001); return; }
++    if (!a) { RET(0x80360209); return; }
++    if (n < 1) { RET(0x80360205); return; }
++    pthread_mutex_lock(&g_lock);
++    if (!g_m.sampling) { pthread_mutex_unlock(&g_lock); RET(0x80360206); return; }
+     motion_update_locked();
+     double ac[3] = { -g_m.accel_spec[0], -g_m.accel_spec[1], -g_m.accel_spec[2] }, w[3] = { g_m.gyro_raw[0], g_m.gyro_raw[1], g_m.gyro_raw[2] };
+     uint64_t ts = g_m.ts_us; uint32_t cnt = g_m.counter; pthread_mutex_unlock(&g_lock);
+@@ -470,9 +593,9 @@
+     RET(1);
+ }
+ static void sceMotionGetBasicOrientation_(GuestCtx *c) {
+-    uint32_t a = ARG(0); if (!a) { RET(0x80360002); return; }
+-    pthread_mutex_lock(&g_lock);
+-    double ac[3] = { -g_m.accel_spec[0], -g_m.accel_spec[1], -g_m.accel_spec[2] }; float bo[3]; basic_orientation(ac, bo);
++    uint32_t a = ARG(0); if (!a) { RET(0x80360209); return; }
++    pthread_mutex_lock(&g_lock);
++    float bo[3]; basic_orientation(g_m.accel_spec, bo);
+     pthread_mutex_unlock(&g_lock);
+     for (uint32_t i = 0; i < 3; i++) put_f(c, a + 4*i, bo[i]);
+     RET(0);
+@@ -480,6 +603,11 @@
+ void inp_calibrate_gyro(void) {
+     pthread_mutex_lock(&g_lock);
+     g_m.bias[0] = g_m.gyro_raw[0]; g_m.bias[1] = g_m.gyro_raw[1]; g_m.bias[2] = g_m.gyro_raw[2]; g_m.still_t = 0;
++    pthread_mutex_unlock(&g_lock);
++}
++void inp_recenter_motion(void) {
++    pthread_mutex_lock(&g_lock);
++    g_m.need_reset = 1;
+     pthread_mutex_unlock(&g_lock);
+ }
+ 

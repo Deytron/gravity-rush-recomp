@@ -1,0 +1,60 @@
+# media + input status (agent: media/input)
+
+Build: part of the top-level CMake (libs rt_media, rt_input; aliases gr_media/gr_input). Verified: `cmake --build build` links grport.exe.
+Standalone harness (no game boot): 
+  cmake -S runtime/media/test -B <dir> -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ && cmake --build <dir>
+  media_test mp4|video|audio|aout|pvf|jpeg|input|at9 ... (see test_main.c header)
+
+## Done (code in runtime/input, runtime/media)
+- SceCtrl (Read/Peek Positive/Negative, sampling mode), SceTouch (front/back, ids, panel info, rear-touch regions), SceMotion
+  (filter thread, state/sensor/basic orientation, reset/tilt/deadband). Smoke-tested only; axis/quaternion convention UNVERIFIED on
+  device (knobs GR_MOTION_QUAT_MODE, GR_GYRO_INVERT, GR_GYRO_UNIT, GR_ACCEL_SIGN). See input/PLATFORM_NEEDS.md.
+- SceAudio: ports, volume, blocking paced output, mixer -> one 48 kHz stereo stream. Pacing verified in harness (aout).
+- SceAudiodec: ATRAC9 (type 0x1003, LibAtrac9) and AAC (0x1005, FDK-AAC). AAC verified bit-exact vs ffmpeg (lag-aligned).
+  ATRAC9 compiled and wired but NOT yet tested with real data (no stream extracted from .sxd; sxd bank at 'WAVE' chunk holds
+  config word + rate 48000; data chunk follows). CodecEngine = bump allocator.
+- SceMp4 demuxer (own MP4 parser), SceVideodec/Avcdec (OpenH264 -> NV12 in guest buffer): 716/716 frames of ep0103.mp4 match ffmpeg
+  (PSNR > 78 dB), PTS ascending, drain via DecodeStop works.
+- SceJpeg (stb_image, RGBA, 16-aligned pitch), ScePvf (stb_truetype on game fonts from memory), SceScreenShot no-ops.
+  Jpeg/PVF built, not exercised (no test run yet; CFF .otf support in stb untested).
+
+## Unnamed SceMp4 NIDs
+94E1305D, A870587F, CB91CEBC, D2871F1C, EFE299C9 = vtable slots 15..19 of the game's Mp4 player class (vtable 0x8151b0ac) after
+JumpPTS/PTSToTime/TimeToPTS; each wrapper passes only the handle (+args). No caller found in the decomp, so they are logged stubs
+returning 0 (registered as sceMp4_unk_<nid>). sceMp4 struct layouts (unit 0x38, stream info 0x158, PTS 90 kHz, duration ms) were
+inferred from decomp_009.c and are documented in media/mp4.inc.c.
+
+## Open / next
+- Verify at runtime: sceMp4OpenFile path form (resolved via host file then Gravite.psarc suffix match), allocator/io structs ignored.
+- Test ATRAC9 once the game reaches sound loading (log lines "audiodec: ..."); frame decode uses bytes-used from LibAtrac9.
+- Video colour order: UV interleaved U first (GR_VDEC_NV21=1 swaps).
+- PVF/JPEG test with harness commands pvf/jpeg.
+
+## Hard-float ABI fix
+Float args/returns now use c->vfp.f[] (s0..): scePvfSetResolution/SetEM/SetCharSize, PointToPixel/PixelToPoint H/V (float in s0, ints in r0/r1,
+result in s0), sceMotionSetAngleThreshold/RotateYaw (arg s0), sceMotionGetAngleThreshold (returns s0). Audio volumes are ints; no other
+float imports in media/input. Harness pvf command updated.
+
+## Movie stall fix (ep00-01c intro movie, now plays to the end)
+Root causes (all in runtime/media):
+1. sceMp4GetNextUnit must PEEK, not consume: the game's demux thread retries it when it cannot allocate the AU buffer
+   ("SKIP DATA" path); only sceMp4GetNextUnitData consumes (advances the stream). Previously AUs were dropped on retry.
+2. sceAudiodecDecode used ctrl.inputEsSize as the AU size; that field is an OUTPUT (bytes consumed), the game never resets it, so
+   every AU after the first was fed with the previous AU's length -> FDK parse errors 0x4002/0x4004 -> audio never advanced ->
+   avPlayer queues filled ("mspace out of memory" spam = game's retry loop, harmless). Size now comes only from the
+   GetNextUnitData history (16384 entries, addr -> size), falling back to maxEsSize.
+Result (desktop, GR_AUTOTOUCH as in the task): movie decodes 4800/4800 AUs in real time (~30 fps, pts ascending, drain via
+DecodeStop), AAC plays through sceAudioOut, game continues after ~273 s of run time to the first dialogue scene
+("Meow! (The paw icon appears whenever touch controls are possible.)", frame_t300.0s.png) - text rendering via ScePvf works.
+ATRAC9: decoding works for the first frames of each sound; "Failed to decode ATRAC9 data" (0x82000002) appears after 4/32 frames
+(stream end/garbage read past data, game continues). Not investigated further.
+Note: core's gheap logs one warning per failed AU allocation (thousands of lines) while the demux waits; consider rate-limiting.
+
+## Round 3 (ATRAC9 fix, cleanup, input scripting)
+- ATRAC9: the game advances its source pointer by ctrl.inputEsSize (+ a per-superframe pad it keeps itself). We reported the parsed
+  bit length (br.Position/8), which can be shorter than the CBR frame; now reports the fixed frame size (superframeSize/framesInSuperframe)
+  like the hardware decoder. (Verification: see run notes below.)
+- Debug dumps removed from audiodec/videodec/vfs. core/mem.c: gheap OOM warning rate-limited (first 8, then every 1024th).
+- Input scripting (runtime/input/input.c), env GR_INPUT_SCRIPT, ';'-separated, times in seconds on the log clock:
+  press:T0-T1:CROSS+START | tap:T:x,y | swipe:T:x0,y0>x1,y1:dur | stick:T0-T1:lx,ly[,rx,ry] | gyro:T0-T1:gx,gy,gz[,ax,ay,az]
+  Works on top of whatever plat_get_input returns (so also with GR_AUTOTOUCH).

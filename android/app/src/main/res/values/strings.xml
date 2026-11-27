@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Gravity Rush</string>
+    <string name="share_log">Share Log</string>
+    <string name="recenter_gyro">Recenter</string>
+    <string name="menu_resume">Resume</string>
+    <string name="menu_fps_on">Show FPS overlay</string>
+    <string name="menu_fps_off">Hide FPS overlay</string>
+    <string name="menu_settings">Graphics &amp; control settings</string>
+    <string name="menu_settings_confirm">The game has to restart to change settings. Progress since the last save is lost. Continue?</string>
+    <string name="menu_quit">Quit game</string>
+    <string name="menu_quit_confirm">Quit Gravity Rush? Progress since the last save is lost.</string>
+    <string name="menu_cancel">Cancel</string>
+</resources>

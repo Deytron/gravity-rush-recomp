@@ -1,0 +1,1 @@
+-keep class com.gravityport.app.MainActivity { *; }
