@@ -9,6 +9,7 @@
   <img alt="status" src="https://img.shields.io/badge/status-work%20in%20progress-orange">
   <img alt="platforms" src="https://img.shields.io/badge/platforms-Android%20arm64%20%7C%20Windows-blue">
   <img alt="license" src="https://img.shields.io/badge/license-GPL--2.0--or--later-green">
+  <a href="https://playported.com/ports/3107-gravity-rush/"><img alt="Listed on PlayPorted" src="https://playported.com/badge.svg"></a>
 </p>
 
 ---
