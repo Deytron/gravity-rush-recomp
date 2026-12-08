@@ -433,6 +433,24 @@ static bool create_instance() {
     uint32_t inst_ver = VK_API_VERSION_1_0; if (vkEnumerateInstanceVersion) vkEnumerateInstanceVersion(&inst_ver);
     if (inst_ver < VK_API_VERSION_1_1) ai.apiVersion = VK_API_VERSION_1_0;
     VkInstanceCreateInfo ci{ VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO }; ci.pApplicationInfo = &ai;
+    const char *portability = VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME;
+    bool enumerate_portability = std::any_of(exts.begin(), exts.end(), [portability](const char *ext) {
+        return !strcmp(ext, portability);
+    });
+    if (!enumerate_portability) {
+        uint32_t n = 0;
+        if (vkEnumerateInstanceExtensionProperties(nullptr, &n, nullptr) == VK_SUCCESS && n) {
+            std::vector<VkExtensionProperties> available(n);
+            VkResult result = vkEnumerateInstanceExtensionProperties(nullptr, &n, available.data());
+            if (result == VK_SUCCESS || result == VK_INCOMPLETE) {
+                enumerate_portability = std::any_of(available.begin(), available.begin() + n, [portability](const auto &ext) {
+                    return !strcmp(ext.extensionName, portability);
+                });
+                if (enumerate_portability) exts.push_back(portability);
+            }
+        }
+    }
+    if (enumerate_portability) ci.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
     ci.enabledExtensionCount = (uint32_t)exts.size(); ci.ppEnabledExtensionNames = exts.data();
     ci.enabledLayerCount = (uint32_t)layers.size(); ci.ppEnabledLayerNames = layers.data();
     VkResult r = vkCreateInstance(&ci, nullptr, &V.inst);
@@ -491,6 +509,10 @@ static bool create_device(VkPhysicalDeviceDriverProperties &driver) {
         GXM_LOGI("Vulkan driver: %s (id=%d), %s", driver.driverName, (int)driver.driverID, driver.driverInfo);
     }
     std::vector<const char *> dev_exts = { VK_KHR_SWAPCHAIN_EXTENSION_NAME };
+    for (const auto &x : exts) if (!strcmp(x.extensionName, "VK_KHR_portability_subset")) {
+        dev_exts.push_back("VK_KHR_portability_subset");
+        break;
+    }
     for (auto &x : exts) if (!strcmp(x.extensionName, "VK_KHR_sampler_mirror_clamp_to_edge")) { dev_exts.push_back("VK_KHR_sampler_mirror_clamp_to_edge"); V.have_mirror_clamp = true; }
     for (auto &x : exts) if (!strcmp(x.extensionName, "VK_KHR_image_format_list")) { dev_exts.push_back("VK_KHR_image_format_list"); V.have_fmt_list = true; }   /* lets tilers keep compression for the sRGB-view (mutable) targets */
     float prio = 1.0f;

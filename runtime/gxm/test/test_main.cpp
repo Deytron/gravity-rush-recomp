@@ -28,6 +28,7 @@ extern "C" const RtExport rt_exports_gxm[];
 /* ---------------------------------------------------------------------------------------------- */
 /* runtime stubs                                                                                   */
 uint8_t *g_mem = nullptr;
+static constexpr uint32_t GUEST_MEMORY_SIZE = 512u << 20;
 static uint32_t g_brk = 0x01000000;
 static std::mutex g_brk_mu;
 extern "C" {
@@ -42,6 +43,7 @@ uint32_t rt_galloc(uint32_t size, uint32_t align) {
     if (align < 4) align = 4; g_brk = (g_brk + align - 1) / align * align; uint32_t a = g_brk; g_brk += size; return a;
 }
 void rt_gfree(uint32_t) {}
+bool mem_is_committed(uint32_t addr) { return addr < GUEST_MEMORY_SIZE; }
 uint64_t rt_time_us(void) { static auto t0 = std::chrono::steady_clock::now(); return (uint64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t0).count(); }
 static std::vector<std::pair<RtImportFn, const char *>> g_thunks;
 uint32_t rt_make_thunk(RtImportFn fn, const char *name) { g_thunks.push_back({ fn, name }); return 0x80000000u + 4u * (uint32_t)(g_thunks.size() - 1); }
@@ -116,8 +118,8 @@ static uint32_t make_gxp(bool frag, const std::vector<PD> &ps, uint32_t default_
 }
 
 static bool copy_file(const std::string &from, const std::string &to) {
-    FILE *f = fopen(from.c_str(), "rb"); if (!f) return false; std::vector<uint8_t> d; fseek(f, 0, SEEK_END); d.resize(ftell(f)); fseek(f, 0, SEEK_SET); fread(d.data(), 1, d.size(), f); fclose(f);
-    f = fopen(to.c_str(), "wb"); if (!f) return false; fwrite(d.data(), 1, d.size(), f); fclose(f); return true;
+    std::error_code ec;
+    return std::filesystem::copy_file(from, to, std::filesystem::copy_options::overwrite_existing, ec);
 }
 
 static void display_cb(GuestCtx *c) {   /* "game" display queue callback: r0 = callback data */
@@ -138,13 +140,14 @@ static void expect_px(const std::vector<uint8_t> &img, uint32_t w, int vx, int v
 int main(int argc, char **argv) {
     int frames = 90; bool hold = false; const char *scale = nullptr; std::string smoke_corpus, smoke_out;
     for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]); else if (!strcmp(argv[i], "--scale") && i + 1 < argc) scale = argv[++i]; else if (!strcmp(argv[i], "--hold")) hold = true; else if (!strcmp(argv[i], "--smoke") && i + 2 < argc) { smoke_corpus = argv[++i]; smoke_out = argv[++i]; } }
-    if (!smoke_out.empty()) _putenv(("GR_SHADER_DIR=" + smoke_out).c_str());
-    if (scale) _putenv((std::string("GXM_SCALE=") + scale).c_str());
-    g_mem = (uint8_t *)calloc(1, 512u << 20); g_gmem = g_mem; g_c.mem = g_mem; g_c.r[13] = rt_galloc(0x20000, 16) + 0x20000;
-    _putenv("VK_LOADER_LAYERS_DISABLE=~implicit~");
-    _putenv("GXM_ASYNC_PIPELINES=0");   /* the tests expect every pipeline to exist right after its first draw */   /* third-party implicit layers (overlays) break device enumeration on this machine */
-    if (!getenv("GXM_WRITEBACK")) _putenv("GXM_WRITEBACK=1");
-    SDL_Init(SDL_INIT_VIDEO);
+    if (!smoke_out.empty()) SDL_setenv("GR_SHADER_DIR", smoke_out.c_str(), 1);
+    if (scale) SDL_setenv("GXM_SCALE", scale, 1);
+    g_mem = (uint8_t *)calloc(1, GUEST_MEMORY_SIZE); g_gmem = g_mem; g_c.mem = g_mem; g_c.r[13] = rt_galloc(0x20000, 16) + 0x20000;
+    SDL_setenv("VK_LOADER_LAYERS_DISABLE", "~implicit~", 1);   /* overlays can break device enumeration */
+    SDL_setenv("GXM_ASYNC_PIPELINES", "0", 1);   /* tests need each pipeline on its first draw */
+    SDL_setenv("GXM_WRITEBACK", "1", 0);
+    SDL_SetMainReady();
+    if (SDL_Init(SDL_INIT_VIDEO) < 0) { fprintf(stderr, "SDL_Init: %s\n", SDL_GetError()); return 2; }
     g_win = SDL_CreateWindow("gxm_test", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_SHOWN);
     if (!g_win) { fprintf(stderr, "window: %s\n", SDL_GetError()); return 2; }
 
@@ -155,12 +158,25 @@ int main(int argc, char **argv) {
     {   /* install our test shaders under their hashes */
         const GxpHeader *vh = (const GxpHeader *)(g_mem + vgxp), *fh = (const GxpHeader *)(g_mem + fgxp);
         char vn[64], fn[64]; snprintf(vn, sizeof vn, "%016llx", (unsigned long long)gxp_hash(g_mem + vgxp, vh->size)); snprintf(fn, sizeof fn, "%016llx", (unsigned long long)gxp_hash(g_mem + fgxp, fh->size));
-        std::string dir = "gxm_test_data/shaders"; if (smoke_out.empty()) _putenv(("GR_SHADER_DIR=" + dir).c_str());
-        system("mkdir gxm_test_data 2>nul & mkdir gxm_test_data\\shaders 2>nul");
+        std::string dir = "gxm_test_data/shaders";
+        if (smoke_out.empty()) SDL_setenv("GR_SHADER_DIR", dir.c_str(), 1);
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
+        if (ec) { fprintf(stderr, "cannot create %s: %s\n", dir.c_str(), ec.message().c_str()); return 2; }
         std::string src = TEST_SHADER_DIR;
-        { const GxpHeader *f2 = (const GxpHeader *)(g_mem + fgxp2); char n2[64]; snprintf(n2, sizeof n2, "%016llx", (unsigned long long)gxp_hash(g_mem + fgxp2, f2->size));
-          copy_file(src + "/fbfetch.frag.spv", dir + "/" + n2 + ".spv"); FILE *jf = fopen((dir + "/" + n2 + ".json").c_str(), "wb"); if (jf) { fputs("{\"stage\": \"fragment\", \"fb_fetch\": true}", jf); fclose(jf); } }
-        if (!copy_file(src + "/quad.vert.spv", dir + "/" + vn + ".spv") || !copy_file(src + "/quad.frag.spv", dir + "/" + fn + ".spv")) { fprintf(stderr, "cannot install test shaders\n"); return 2; }
+        const GxpHeader *f2 = (const GxpHeader *)(g_mem + fgxp2);
+        char n2[64]; snprintf(n2, sizeof n2, "%016llx", (unsigned long long)gxp_hash(g_mem + fgxp2, f2->size));
+        if (!copy_file(src + "/quad.vert.spv", dir + "/" + vn + ".spv") ||
+            !copy_file(src + "/quad.frag.spv", dir + "/" + fn + ".spv") ||
+            !copy_file(src + "/fbfetch.frag.spv", dir + "/" + n2 + ".spv")) {
+            fprintf(stderr, "cannot install test shaders from %s in %s\n", src.c_str(), dir.c_str());
+            return 2;
+        }
+        std::string reflection = dir + "/" + n2 + ".json";
+        FILE *jf = fopen(reflection.c_str(), "wb");
+        if (!jf) { perror(reflection.c_str()); return 2; }
+        int written = fputs("{\"stage\": \"fragment\", \"fb_fetch\": true}", jf);
+        if (fclose(jf) == EOF || written == EOF) { perror(reflection.c_str()); return 2; }
     }
 
     /* init */
