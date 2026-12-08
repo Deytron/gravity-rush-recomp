@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
@@ -47,8 +48,12 @@ def check_cancelled():
         raise Cancelled
 
 
-def status(text):
-    print(text, flush=True)
+def status(text, progress=None):
+    if progress is not None:
+        done, total = progress
+        print(f'{done}\t{total}\t{text}', flush=True)
+    else:
+        print(text, flush=True)
 
 
 def read_json(path):
@@ -98,24 +103,60 @@ def verify_dump(dump, expected, archive_receipt):
             write_json_atomic(archive_receipt, record)
 
 
-def run(stage, cmd, *, cwd, env, log, capture=False):
+def run(stage, cmd, *, cwd, env, log, capture=False, progress=None):
     global CHILD
     check_cancelled()
     print(f'\n== {stage} ==', file=log, flush=True)
-    CHILD = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE if capture else log,
-                             stderr=log, text=True, start_new_session=True)
+    child = CHILD = subprocess.Popen(cmd, cwd=cwd, env=env, text=True, start_new_session=True,
+                                     stdout=subprocess.PIPE if capture or progress else log,
+                                     stderr=subprocess.STDOUT if progress else log)
     try:
         if CANCELLED:
             cancel(None, None)
-        stdout, _ = CHILD.communicate()
+        if progress:
+            for line in child.stdout:
+                log.write(line)
+                progress(line)
+            child.wait()
+        else:
+            stdout, _ = child.communicate()
         check_cancelled()
-        if CHILD.returncode:
-            raise ValueError(f'{stage} failed (exit {CHILD.returncode}). See the build log.')
+        if child.returncode:
+            raise ValueError(f'{stage} failed (exit {child.returncode}). See the build log.')
         if capture:
             print(stdout, file=log, flush=True)
             return stdout.strip()
     finally:
-        CHILD = None
+        try:
+            if child.returncode is None:
+                # Do not let an interrupted stream leave writers in the staging directory.
+                try:
+                    os.killpg(child.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                child.wait()
+        finally:
+            CHILD = None
+            if child.stdout is not None:
+                child.stdout.close()
+
+
+def import_progress(line):
+    match = re.match(r'^\[\s*\d+s\] phase ([0-3])\s+(?:(\d+)%|--)(?:\s|$)', line)
+    if match:
+        phase, percent = match.groups()
+        label = ('Checking the license…', 'Extracting the package…', 'Decrypting game files…',
+                 'Finishing the import…')[int(phase)]
+        if percent is None:
+            status('Verifying the game executable…' if phase == '2' else label)
+        else:
+            status(label, (int(percent), 100))
+
+
+def compile_progress(line):
+    match = re.match(r'^\[(\d+)/(\d+)\] (?:Building|Linking) ', line)
+    if match:
+        status('Compiling the native game for Apple Silicon…', tuple(map(int, match.groups())))
 
 
 def shader_outputs(directory):
@@ -167,7 +208,9 @@ def checked_recipe(payload):
 
 
 def fetch_vita_sources(files, dest, *, env, log):
-    for entry in files:
+    title = 'Downloading and verifying Vita3K sources…'
+    status(title, (0, len(files)))
+    for done, entry in enumerate(files, 1):
         path = dest / entry['path']
         path.parent.mkdir(parents=True, exist_ok=True)
         run('Download pinned Vita3K source', ['/usr/bin/curl', '--disable', '--fail', '--silent', '--show-error',
@@ -176,6 +219,7 @@ def fetch_vita_sources(files, dest, *, env, log):
             cwd=dest, env=env, log=log)
         if path.stat().st_size > MAX_VITA_SOURCE_BYTES or digest(path) != entry['sha256']:
             raise ValueError('Downloaded Vita3K sources failed verification. No game files were sent.')
+        status(title, (done, len(files)))
 
 
 def import_package(args, state, payload, sdk, env, log):
@@ -196,7 +240,6 @@ def import_package(args, state, payload, sdk, env, log):
             for path in IMPORT_FILES:
                 zf.extract(path.as_posix(), work)
         if keys is None:
-            status('Downloading and verifying Vita3K sources…')
             vita_ref = work / 'vita3k'
             fetch_vita_sources(payload['vita_sources'], vita_ref, env=env, log=log)
             keys = work / 'vita-import.grkeys'
@@ -210,7 +253,8 @@ def import_package(args, state, payload, sdk, env, log):
         status('Decrypting your game locally…')
         stage = work / 'game'
         stage.mkdir()
-        run('Decrypt and verify the package', [importer, pkg, license_path, stage, keys], cwd=work, env=env, log=log)
+        run('Decrypt and verify the package', [importer, pkg, license_path, stage, keys],
+            cwd=work, env=env, log=log, progress=import_progress)
         game = stage / 'ux0/app/PCSA00011'
         (stage / 'eboot.bin.elf').rename(game / 'eboot.bin.elf')
         candidate_receipt = work / 'verified-archive.json'
@@ -265,7 +309,7 @@ def build(dump, cache, payload, sdk, env, log):
             '-DGR_MAX_GEN_JOBS=2', '-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON',
             '-DCMAKE_INSTALL_RPATH=@executable_path/lib'], **options)
         run('Compile the native game', [cmake, '--build', build_dir, '--target', 'grport', '--parallel',
-                                       str(min(8, os.cpu_count() or 2))], **options)
+                                       str(min(8, os.cpu_count() or 2))], progress=compile_progress, **options)
         exe = ready / 'grport'
         (build_dir / 'grport').rename(exe)
         arch = run('Verify the native game architecture', ['/usr/bin/lipo', '-archs', exe], capture=True, **options)
@@ -309,7 +353,7 @@ def play(args, state, log):
     meta.mkdir(exist_ok=True)
     env.update(SDL_VULKAN_LIBRARY=str(TOOLS / 'lib/libvulkan.1.dylib'),
                VK_DRIVER_FILES=str(TOOLS / 'lib/MoltenVK_icd.json'), GR_SHADER_DIR=str(cache / 'shaders'))
-    status('Running Gravity Rush…')
+    status('Running Gravity Rush…', (1, 1))
     run('Run Gravity Rush', [cache / 'grport', '--app', dump, '--eboot', dump / 'eboot.bin.elf',
                              '--data', data, '--meta', meta, '--scale', '1'], cwd=data, env=env, log=log)
 

@@ -237,8 +237,10 @@ to **Applications**. Homebrew is needed to build the DMG, not to use it.
   `Gravite.psarc`, and `args.txt` from the supported dump.
 - **Play:** The first run uses Apple’s toolchain and the included build tools
   to compile the native game and translate shaders. Later runs reuse a
-  compatible build. Keep `~/Library/Application Support/Gravity Rush/` when
-  replacing the app; it stores the import, saves, and build cache.
+  compatible build. The progress bar shows counts for downloads, import
+  phases, and native compilation, and animates during steps with no known
+  total. Keep `~/Library/Application Support/Gravity Rush/` when replacing
+  the app; it stores the import, saves, and build cache.
 - **Updates:** The launcher checks GitHub for stable `macos-v*` releases
   with the ARM64 DMG. **Check for Updates** repeats the check. The app only
   opens the release page; downloading and replacing the app are manual.

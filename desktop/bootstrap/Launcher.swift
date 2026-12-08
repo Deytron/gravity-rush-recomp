@@ -1,5 +1,6 @@
 import AppKit
 import CoreFoundation
+import Darwin
 import UniformTypeIdentifiers
 
 private enum GameInput: Sendable {
@@ -108,7 +109,13 @@ private final class BuildRun: @unchecked Sendable {
             if !text.isEmpty { onLine(text) }
             line.removeAll(keepingCapacity: true)
         }
-        while let bytes = try? file.read(upToCount: 4096), !bytes.isEmpty {
+        // FileHandle.read(upToCount:) can wait for the whole buffer or EOF on a pipe.
+        var chunk = [UInt8](repeating: 0, count: 4096)
+        while true {
+            let count = chunk.withUnsafeMutableBytes { Darwin.read(file.fileDescriptor, $0.baseAddress, $0.count) }
+            if count < 0 && errno == EINTR { continue }
+            if count <= 0 { break }
+            let bytes = chunk.prefix(count)
             for byte in bytes {
                 if byte == 10 { emit() }
                 else if line.count < 4096 { line.append(byte) }
@@ -141,7 +148,7 @@ private final class Launcher: NSObject, NSApplicationDelegate {
 
     private static let windowWidth: CGFloat = 570
     private let window = NSWindow(
-        contentRect: NSRect(x: 0, y: 0, width: Launcher.windowWidth, height: 470),
+        contentRect: NSRect(x: 0, y: 0, width: Launcher.windowWidth, height: 500),
         styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false
     )
     private let folderLabel = NSTextField(labelWithString: "No game folder selected")
@@ -154,6 +161,7 @@ private final class Launcher: NSObject, NSApplicationDelegate {
         target: self, action: #selector(changeSource)
     )
     private let statusLabel = NSTextField(wrappingLabelWithString: "")
+    private let progressBar = NSProgressIndicator()
     private let updateLabel = NSTextField(wrappingLabelWithString: "")
     private lazy var chooseButton = NSButton(title: "Choose Game Folder…", target: self, action: #selector(chooseFolder))
     private lazy var packageButton = NSButton(title: "Choose .pkg…", target: self, action: #selector(choosePackage))
@@ -226,6 +234,9 @@ private final class Launcher: NSObject, NSApplicationDelegate {
         for label in [instructions, folderHelp, packageHelp] { label.textColor = .secondaryLabelColor }
         for label in [folderLabel, packageLabel, licenseLabel] { label.lineBreakMode = .byTruncatingMiddle }
         statusLabel.maximumNumberOfLines = 3
+        progressBar.style = .bar
+        progressBar.maxValue = 1
+        progressBar.isHidden = true
         updateLabel.maximumNumberOfLines = 2
         updateLabel.textColor = .secondaryLabelColor
         updateLabel.isHidden = true
@@ -240,7 +251,8 @@ private final class Launcher: NSObject, NSApplicationDelegate {
         let updateRow = NSStackView(views: [checkButton, updateButton])
         let content = window.contentView!
         let stack = NSStackView(views: [
-            heading, instructions, sourceControl, folderOptions, packageOptions, playRow, statusLabel, updateRow, updateLabel,
+            heading, instructions, sourceControl, folderOptions, packageOptions, playRow, statusLabel, progressBar,
+            updateRow, updateLabel,
         ])
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -257,6 +269,7 @@ private final class Launcher: NSObject, NSApplicationDelegate {
         // Hidden arranged views are detached. Keep width constraints on the
         // labels themselves so the stack can remove and reinsert them.
         let labelWidth = Self.windowWidth - 2 * margin
+        progressBar.widthAnchor.constraint(equalToConstant: labelWidth).isActive = true
         for label in [instructions, folderHelp, packageHelp, folderLabel, packageLabel, licenseLabel, statusLabel, updateLabel] {
             label.preferredMaxLayoutWidth = labelWidth
             label.widthAnchor.constraint(equalToConstant: labelWidth).isActive = true
@@ -373,14 +386,17 @@ private final class Launcher: NSObject, NSApplicationDelegate {
         let run = BuildRun(resources: resources, input: input, state: state)
         activeRun = run
         setStatus(status)
+        showProgress(nil)
         refreshControls()
         run.start(onStatus: { [weak self] run, status in
             guard let self, self.activeRun === run, !self.stopping else { return }
-            self.setStatus(status)
+            self.showBuildStatus(status)
             self.refreshControls()
         }, onExit: { [weak self] run, failure in
             guard let self, self.activeRun === run else { return }
             self.activeRun = nil
+            self.progressBar.stopAnimation(nil)
+            self.progressBar.isHidden = true
             if self.quitting {
                 NSApp.reply(toApplicationShouldTerminate: true)
                 return
@@ -404,8 +420,34 @@ private final class Launcher: NSObject, NSApplicationDelegate {
         guard let activeRun, !stopping else { return }
         stopping = true
         setStatus("Stopping…")
+        showProgress(nil)
         refreshControls()
         activeRun.stop()
+    }
+
+    private func showBuildStatus(_ update: String) {
+        // Worker lines are either plain status text or completed<TAB>total<TAB>title.
+        let fields = update.split(separator: "\t", maxSplits: 2)
+        if fields.count == 3, let completed = Int(fields[0]), let total = Int(fields[1]),
+           total > 0, completed >= 0, completed <= total {
+            setStatus(String(fields[2]))
+            showProgress(Double(completed) / Double(total))
+        } else {
+            setStatus(update)
+            showProgress(nil)
+        }
+    }
+
+    private func showProgress(_ fraction: Double?) {
+        progressBar.isHidden = false
+        if let fraction {
+            if progressBar.isIndeterminate { progressBar.stopAnimation(nil) }
+            progressBar.isIndeterminate = false
+            progressBar.doubleValue = fraction
+        } else {
+            progressBar.isIndeterminate = true
+            progressBar.startAnimation(nil)
+        }
     }
 
     private func setStatus(_ message: String, error: Bool = false) {
