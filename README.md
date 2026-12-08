@@ -70,6 +70,11 @@ The only APK intended for [GitHub Releases](https://github.com/notquite28/gravit
 
 To import a PKG without a `.grkeys` file, select the package and matching license, then tap **Download Vita3K sources and import**. The app caches the keys privately after a successful import. Future imports can use cached keys, a local bundle, or a decrypted ZIP offline. See the [import guide](BUILD.md#import-a-pkg-and-license) for requirements. Release drafts are not public downloads.
 
+The experimental [Apple Silicon macOS bootstrap](BUILD.md#macos-bootstrap) has a
+separate `macos-v*` release channel. Its DMG contains no game files or Vita
+keys. It can import a supported PKG and matching license through the tested
+Vita3K source path, or use a decrypted folder, and builds the game on first Play.
+
 This is an unofficial fan project. PlayStation, PS Vita, and Gravity Rush belong to their respective owners. This project is not affiliated with or endorsed by Sony Interactive Entertainment.
 
 ## Quick start
@@ -176,11 +181,11 @@ transfer, driver, and performance instructions.
   patches change the step and rescale per-frame constants for 60 and 120 fps. Byte verification does not prove
   correct timing in other cutscenes or during gameplay.
 - **Hosts**: `android/` (Java launcher + NDK native code, AAudio, gamepad/touch/gyro, PKG import and
-  decryption of *your own* game package) and `desktop/` (SDL2, Windows).
+  decryption of *your own* game package) and `desktop/` (SDL2 on Windows and macOS).
 
 ## Building
 
-See [BUILD.md](BUILD.md) for the Android builds, experimental Windows host, and private CI workflow.
+See [BUILD.md](BUILD.md) for the Android builds, Apple Silicon bootstrap, experimental Windows host, and private CI workflow.
 
 ## Credits
 
@@ -194,7 +199,7 @@ This repository is based on [h5nlol/GRportStaticRecomp](https://github.com/h5nlo
 | `runtime/` | Vita API reimplementation (`core`, `gxm`, `media`, `input`) |
 | `shadertool/` | GXP → SPIR-V shader translator |
 | `android/` | Android app (launcher, native host) |
-| `desktop/` | Windows host (SDL2) |
+| `desktop/` | Windows and macOS hosts; key-free macOS bootstrap |
 | `tools/`, `meta/` | Analysis tooling, frame-rate patches, status notes |
 
 ## License

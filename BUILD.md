@@ -8,9 +8,10 @@ Use an owned *Gravity Rush* PCSA00011 01.01 dump. The executable is the decrypte
 | --- | --- | --- |
 | Standard Android | ARM64, Android 10 or newer, Vulkan 1.1 | Native runtime, distinct 30 fps and stage-2 60 fps game libraries, translated shaders, and the key-bearing importer. |
 | Offline Android bootstrap | ARM64, Android 10 or newer, Vulkan 1.1 | Native runtime, key-free PKG importer, Python/Capstone, Clang/lld, glslang, and build scripts. No Vita keys or game-derived output. |
+| Experimental macOS bootstrap | Apple Silicon; OS minimum depends on the bundled tools; Xcode Command Line Tools | `gravity-rush-macos-arm64.dmg` with a first-run launcher. No Vita keys, game data, game code, or translated game shaders. |
 | Experimental Windows desktop | x86-64 Windows, Vulkan; build with MinGW-w64 and SDL2 | `grport.exe` from a local build. Requires generated game code, translated shaders, and the owned decrypted game files. No prebuilt Windows release. |
 
-The APK builds have separate app IDs. The standard APK contains private material and must stay private. Only the key-free bootstrap is prepared for GitHub Releases. Drafts are not public downloads.
+The APK builds have separate app IDs. The standard APK contains private material and must stay private. Only audited key-free bootstraps are eligible for public binary releases. Drafts are not public downloads.
 
 ## Common dependencies
 
@@ -52,7 +53,7 @@ Do not use `android/package_apk.sh` to verify FPS variants. Its fallback can cop
 
 Build the APK on a Linux host without a game dump, private importer header, analysis sidecars, or generated shaders. The bootstrap imports your PCSA00011 01.01 dump and builds the game on the phone. It ships no Vita keys. Choose either a decrypted ZIP or a PKG and matching license.
 
-This is the only build for GitHub Releases: `gravity-rush-bootstrap-arm64.apk`. Both import methods and both frame rates use that same APK. The standard APK is for private development only.
+`gravity-rush-bootstrap-arm64.apk` is the only Android APK for GitHub Releases. Both import methods and both frame rates use that same APK. The standard APK is for private development only.
 
 Bootstrap 0.3.9 uses Android version code 12. Update in place with the same
 signing certificate to retain game data, saves, settings, imported drivers, and
@@ -219,6 +220,54 @@ On Adreno devices that expose the counters to the app, the overlay also shows de
 **GPU work** estimates how much time the frame's scene and upload timestamp intervals cover. It excludes gaps and counts overlapping intervals only once. **Queue** is the full first-to-last span, so it includes the gaps. Neither is a hardware utilization counter: individual intervals can still overlap work from earlier submissions, and neither explicitly times the swapchain blit or measures display latency. Timestamp metrics need driver support. The overlay distinguishes startup sampling, no completed sample in the window, and unavailable timing. Both values and the 1% low are recorded in the CSV.
 
 Use **Share performance CSV** from the cog menu to save a run. For a fair comparison, start each run at a similar battery temperature and compare the same scene at the same resolution, with only the frame rate or driver changed. Export each run before starting the next.
+
+## macOS bootstrap
+
+This is an experimental Apple Silicon build. The disk image records the
+minimum macOS version of its bundled tools. Install Apple’s Command Line
+Tools (`xcode-select --install`), open the macOS DMG, and drag **Gravity Rush**
+to **Applications**. Homebrew is needed to build the DMG, not to use it.
+
+- **Import a PKG:** Choose your owned PCSA00011 v01.01 PKG and its 512-byte
+  `work.bin` or RIF license. Choose **Download Vita3K sources and import**.
+  The app fetches only the checksum-pinned source files used by Android’s
+  tested fallback and decrypts on your Mac. It does not install Vita3K or
+  upload the dump or license. The imported game and its key bundle stay private.
+- **Use a decrypted folder:** Choose the folder containing `eboot.bin.elf`,
+  `Gravite.psarc`, and `args.txt` from the supported dump.
+- **Play:** The first run uses Apple’s toolchain and the included build tools
+  to compile the native game and translate shaders. Later runs reuse a
+  compatible build. Keep `~/Library/Application Support/Gravity Rush/` when
+  replacing the app; it stores the import, saves, and build cache.
+- **Updates:** The launcher checks GitHub for stable `macos-v*` releases
+  with the ARM64 DMG. **Check for Updates** repeats the check. The app only
+  opens the release page; downloading and replacing the app are manual.
+
+### Prepare a macOS release candidate
+
+On Apple Silicon, with Xcode or its Command Line Tools installed:
+
+```sh
+brew install python uv cmake ninja glslang sdl2-compat vulkan-loader molten-vk
+out=/absolute/path/to/new/output-directory
+python3 desktop/bootstrap/package.py --version 0.1.0 --out "$out"
+```
+
+The command assembles and audits an ad-hoc-signed test image. The output
+contains the DMG, matching project/source-dependency archive, and `SHA256SUMS`.
+For a distributable candidate, also pass
+`--sign 'Developer ID Application: …' --notary-profile PROFILE` using an
+authorized signing identity and a stored Apple notarytool profile. The packager
+notarizes, staples, mounts read-only, and checks the resulting image. The
+packager never creates a GitHub release or tag.
+
+Before publishing, check the bundled tool provenance and [source
+obligations](THIRD_PARTY_NOTICES.md#macos-bootstrap), verify the image on
+a clean supported Mac, import an owned PKG and license, and test first Play,
+cache reuse, saves across an app replacement, and update discovery. Attach
+the three output files to a **draft** `macos-v<version>` release at the matching
+source commit. Keep the asset name `gravity-rush-macos-arm64.dmg` unchanged.
+Never attach the locally compiled `grport` or the contents of Application Support.
 
 ## Manual generation and Windows
 

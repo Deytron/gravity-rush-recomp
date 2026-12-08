@@ -24,22 +24,25 @@ static SDL_mutex *g_in_lock;
 static PlatInput g_in;
 static SDL_GameController *g_pad;
 static char g_app_root[1024], g_data_root[1024], g_meta_dir[1024];
-static const char *g_vk_exts[16]; static unsigned g_vk_count;
 static int g_mouse_gyro_dx, g_mouse_gyro_dy;
 
 #ifdef __APPLE__
 static SDL_MetalView g_metal_view;
+static const char *const g_vk_exts[] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_EXT_METAL_SURFACE_EXTENSION_NAME };
 static CAMetalLayer *g_metal_layer;
 static int g_drawable_width, g_drawable_height;
 
 static void cache_drawable_size(void) {
     int w, h;
-    SDL_Vulkan_GetDrawableSize(g_win, &w, &h);
+    SDL_Metal_GetDrawableSize(g_win, &w, &h);
     SDL_LockMutex(g_in_lock);
     g_drawable_width = w;
     g_drawable_height = h;
     SDL_UnlockMutex(g_in_lock);
 }
+#else
+static const char *g_vk_exts[16];
+static unsigned g_vk_count;
 #endif
 
 const char *plat_app_root(void) { return g_app_root; }
@@ -78,30 +81,14 @@ int desktop_init(const DesktopConfig *cfg) {
 #endif
     int w = 960 * cfg->scale, h = 544 * cfg->scale;
     { const char *gw = getenv("GR_WINDOW"); int ww, hh; if (gw && sscanf(gw, "%dx%d", &ww, &hh) == 2 && ww > 64 && hh > 64) { w = ww; h = hh; } }   /* e.g. GR_WINDOW=2340x1080 to test widescreen */
-    g_win = SDL_CreateWindow("Gravity Rush (native)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h,
-                             SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
 #ifdef __APPLE__
+    /* SDL checks the backend's Metal callback when creating a Metal window. */
+    g_win = SDL_CreateWindow("Gravity Rush (native)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h,
+                             SDL_WINDOW_METAL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     if (!g_win) {
-        fprintf(stderr, "Vulkan window failed: %s\n", SDL_GetError());
+        fprintf(stderr, "Metal window failed (requires SDL2 with Metal support): %s\n", SDL_GetError());
         goto fail;
     }
-    if (!SDL_Vulkan_GetInstanceExtensions(g_win, &g_vk_count, NULL) ||
-        g_vk_count > SDL_arraysize(g_vk_exts)) {
-        fprintf(stderr, "Cannot obtain the Vulkan window extension count: %s\n", SDL_GetError());
-        goto fail;
-    }
-    if (!SDL_Vulkan_GetInstanceExtensions(g_win, &g_vk_count, g_vk_exts)) {
-        fprintf(stderr, "SDL_Vulkan_GetInstanceExtensions failed: %s\n", SDL_GetError());
-        goto fail;
-    }
-    unsigned i = 0;
-    for (; i < g_vk_count; ++i)
-        if (!strcmp(g_vk_exts[i], VK_EXT_METAL_SURFACE_EXTENSION_NAME)) break;
-    if (i == g_vk_count) {
-        fprintf(stderr, "Vulkan window requires %s\n", VK_EXT_METAL_SURFACE_EXTENSION_NAME);
-        goto fail;
-    }
-    /* SDL2 compatibility builds can release the window's loader ref on conversion to Metal. */
     if (SDL_Vulkan_LoadLibrary(NULL) != 0) {
         fprintf(stderr, "SDL_Vulkan_LoadLibrary failed: %s\n", SDL_GetError());
         goto fail;
@@ -114,6 +101,8 @@ int desktop_init(const DesktopConfig *cfg) {
     }
     cache_drawable_size();
 #else
+    g_win = SDL_CreateWindow("Gravity Rush (native)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h,
+                             SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     if (g_win) g_has_vulkan = 1;
     else {
         fprintf(stderr, "Vulkan window failed (%s); continuing without Vulkan\n", SDL_GetError());
@@ -150,7 +139,14 @@ void desktop_shutdown(void) {
 }
 
 /* ---- Vulkan ---- */
-const char *const *plat_vk_instance_extensions(uint32_t *count) { *count = g_vk_count; return g_vk_exts; }
+const char *const *plat_vk_instance_extensions(uint32_t *count) {
+#ifdef __APPLE__
+    *count = SDL_arraysize(g_vk_exts);   /* required by our vkCreateMetalSurfaceEXT path */
+#else
+    *count = g_vk_count;
+#endif
+    return g_vk_exts;
+}
 int plat_vk_create_surface(void *instance, uint64_t *out_surface) {
     if (!g_has_vulkan) return -1;
     VkSurfaceKHR s;
