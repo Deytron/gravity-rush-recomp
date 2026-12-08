@@ -72,8 +72,9 @@ To import a PKG without a `.grkeys` file, select the package and matching licens
 
 The experimental [Apple Silicon macOS bootstrap](BUILD.md#macos-bootstrap) has a
 separate `macos-v*` release channel. Its DMG contains no game files or Vita
-keys. It can import a supported PKG and matching license through the tested
-Vita3K source path, or use a decrypted folder, and builds the game on first Play.
+keys. It can import a supported PKG and matching license or use a decrypted
+folder, and builds the game locally. See [where macOS stores game files, logs,
+and saves](BUILD.md#local-files-logs-and-saves).
 
 This is an unofficial fan project. PlayStation, PS Vita, and Gravity Rush belong to their respective owners. This project is not affiliated with or endorsed by Sony Interactive Entertainment.
 

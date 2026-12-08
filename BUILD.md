@@ -232,18 +232,38 @@ to **Applications**. Homebrew is needed to build the DMG, not to use it.
   `work.bin` or RIF license. Choose **Download Vita3K sources and import**.
   The app fetches only the checksum-pinned source files used by Android’s
   tested fallback and decrypts on your Mac. It does not install Vita3K or
-  upload the dump or license. The imported game and its key bundle stay private.
+  upload the dump or license. After import, the app builds and launches the
+  game. Use **Play** for later launches.
 - **Use a decrypted folder:** Choose the folder containing `eboot.bin.elf`,
   `Gravite.psarc`, and `args.txt` from the supported dump.
 - **Play:** The first run uses Apple’s toolchain and the included build tools
   to compile the native game and translate shaders. Later runs reuse a
-  compatible build. The progress bar shows counts for downloads, import
-  phases, and native compilation, and animates during steps with no known
-  total. Keep `~/Library/Application Support/Gravity Rush/` when replacing
-  the app; it stores the import, saves, and build cache.
+  compatible build. The progress bar shows counts for downloads, extraction,
+  decryption, and native compilation. It animates without a percentage during
+  executable verification and other steps with no known total.
 - **Updates:** The launcher checks GitHub for stable `macos-v*` releases
   with the ARM64 DMG. **Check for Updates** repeats the check. The app only
   opens the release page; downloading and replacing the app are manual.
+
+### Local files, logs, and saves
+
+In Finder, press **⌘⇧G** and enter `~/Library/Application Support/Gravity Rush/`.
+Paths below are relative to that folder:
+
+| Path | Contents |
+| --- | --- |
+| `imported/` | Decrypted game files from PKG import, including `eboot.bin.elf` and `Gravite.psarc`. If you choose an already-decrypted folder, the game files stay in that folder. |
+| `data/save/` | Game saves. Quit the game before copying this folder for backup or restoring it. |
+| `build.log` | Import, build, and game launch output. Open it with **Open Build Log** in the launcher. |
+| `data/runtime.log` | Game runtime diagnostics after the native executable starts. |
+| `builds/<hash>/` | The cached `grport` executable and translated shaders for a compatible build. |
+| `vita-import.grkeys` | Private key bundle cached after a successful PKG import. Do not share it. |
+
+When replacing **Gravity Rush.app**, keep the Application Support folder. The
+build log is overwritten on the next import or Play; the runtime log is
+overwritten when the game next starts. Copy the relevant log before retrying
+a failure. Share only the relevant excerpt, with private paths removed. Do not
+attach the whole state folder, game files, keys, saves, or compiled output.
 
 ### Prepare a macOS release candidate
 
