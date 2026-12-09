@@ -450,13 +450,15 @@ static Mspace g_msp[32];
 static GHeap *msp_get(uint32_t m) { for (int i = 0; i < 32; i++) if (g_msp[i].base == m && m) return g_msp[i].h; return NULL; }
 static void cl_MspaceCreate(GuestCtx *c) {
     uint32_t base = ARG(0), cap = ARG(1);
+    char name[32]; snprintf(name, sizeof name, "mspace(%08x)", base);
     for (int i = 0; i < 32; i++) if (!g_msp[i].base) {
-        g_msp[i].base = base; g_msp[i].h = gheap_create(base, cap, "mspace");
-        RT_LOGI("sceClibMspaceCreate(%08x, %x)", base, cap);
+        g_msp[i].base = base; g_msp[i].h = gheap_create(base, cap, name);
+        RT_LOGI("sceClibMspaceCreate(%08x, %x) cap %u MB", base, cap, cap >> 20);
         RET(base); return;
     }
     RET(0);
 }
+static GHeap *msp_own(uint32_t p) { for (int i = 0; i < 32; i++) if (gheap_owns(g_msp[i].h, p)) return g_msp[i].h; return NULL; }
 static void cl_MspaceDestroy(GuestCtx *c) {
     for (int i = 0; i < 32; i++) if (g_msp[i].base == ARG(0)) { gheap_destroy(g_msp[i].h); g_msp[i].base = 0; g_msp[i].h = NULL; }
     RET(0);
@@ -470,6 +472,18 @@ static void cl_MspaceCalloc(GuestCtx *c) {
     if (p) memset(G2H(p), 0, n);
     RET(p);
 }
+static void cl_MspaceIsHeapEmpty(GuestCtx *c) { RET(gheap_nalloc(msp_get(ARG(0))) == 0); }
+static void cl_MspaceMallocUsableSize(GuestCtx *c) { RET(gheap_usable(msp_own(ARG(0)), ARG(0))); }
+static void cl_MspaceMallocStats(GuestCtx *c) {
+    /* SceClibMspaceStats (0x10): capacity, unk (= capacity), peak_in_use, current_in_use */
+    GHeap *h = msp_get(ARG(0)); uint32_t s[4];
+    if (h) { uint32_t tot, used, mf; gheap_stats(h, &tot, &used, &mf); (void)mf; s[0] = s[1] = tot; s[2] = gheap_peak(h); s[3] = used; }
+    else s[0] = s[1] = s[2] = s[3] = 0;
+    if (ARG(1)) for (int i = 0; i < 4; i++) W32(c, ARG(1) + 4 * (uint32_t)i, s[i]);
+    RET(0);
+}
+static void cl_MspaceMallocStatsFast(GuestCtx *c) { cl_MspaceMallocStats(c); }
+static void cl_MspaceReallocalign(GuestCtx *c) { RET(gheap_reallocalign(msp_get(ARG(0)), ARG(1), ARG(2), ARG(3))); }
 static void cl_Printf(GuestCtx *c) { out_fmt_console(c, ARG(0), gva_regs(c, 1)); }
 static void cl_Vprintf(GuestCtx *c) { out_fmt_console(c, ARG(0), gva_list(c, ARG(1))); }
 static void cl_Snprintf(GuestCtx *c) { sprintf_common(c, ARG(0), ARG(1), 1, ARG(2), gva_regs(c, 3)); }
@@ -515,6 +529,14 @@ const RtExport rt_exports_core_libc[] = {
     E(sceClibPrintf, cl_Printf), E(sceClibVprintf, cl_Vprintf), E(sceClibSnprintf, cl_Snprintf), E(sceClibVsnprintf, cl_Vsnprintf),
     E(sceClibMspaceCreate, cl_MspaceCreate), E(sceClibMspaceDestroy, cl_MspaceDestroy), E(sceClibMspaceMalloc, cl_MspaceMalloc),
     E(sceClibMspaceMemalign, cl_MspaceMemalign), E(sceClibMspaceFree, cl_MspaceFree), E(sceClibMspaceRealloc, cl_MspaceRealloc),
-    E(sceClibMspaceCalloc, cl_MspaceCalloc),
+    E(sceClibMspaceCalloc, cl_MspaceCalloc), E(sceClibMspaceIsHeapEmpty, cl_MspaceIsHeapEmpty),
+    E(sceClibMspaceMallocStats, cl_MspaceMallocStats), E(sceClibMspaceMallocStatsFast, cl_MspaceMallocStatsFast),
+    E(sceClibMspaceMallocUsableSize, cl_MspaceMallocUsableSize), E(sceClibMspaceReallocalign, cl_MspaceReallocalign),
+    /* SceLibc mspace_* aliases (same NIDs as the vitasdk wrappers of the sceClibMspace* above) */
+    E(mspace_calloc, cl_MspaceCalloc), E(mspace_create, cl_MspaceCreate), E(mspace_destroy, cl_MspaceDestroy),
+    E(mspace_free, cl_MspaceFree), E(mspace_malloc, cl_MspaceMalloc), E(mspace_malloc_stats, cl_MspaceMallocStats),
+    E(mspace_malloc_stats_fast, cl_MspaceMallocStatsFast), E(mspace_malloc_usable_size, cl_MspaceMallocUsableSize),
+    E(mspace_memalign, cl_MspaceMemalign), E(mspace_realloc, cl_MspaceRealloc), E(mspace_reallocalign, cl_MspaceReallocalign),
+    E(mspace_is_heap_empty, cl_MspaceIsHeapEmpty),
     { 0, 0, 0 }
 };

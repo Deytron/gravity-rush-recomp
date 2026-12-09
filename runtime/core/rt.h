@@ -53,7 +53,10 @@ void     gheap_free(GHeap *h, uint32_t p);
 uint32_t gheap_realloc(GHeap *h, uint32_t p, uint32_t size);
 uint32_t gheap_usable(GHeap *h, uint32_t p);
 void     gheap_stats(GHeap *h, uint32_t *total, uint32_t *used, uint32_t *max_free);
+uint32_t gheap_peak(GHeap *h);                                            /* peak in-use bytes */
 bool     gheap_owns(GHeap *h, uint32_t p);
+uint32_t gheap_nalloc(GHeap *h);                                        /* live chunks (O(1) emptiness) */
+uint32_t gheap_reallocalign(GHeap *h, uint32_t p, uint32_t size, uint32_t align);  /* realloc-in-place-or-copy */
 
 /* ---------------- loader ---------------- */
 typedef struct ModuleImage {

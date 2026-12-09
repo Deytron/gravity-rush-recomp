@@ -128,6 +128,8 @@ struct GHeap {
     uint32_t base, end;        /* chunk area */
     uint32_t bins[NBINS];      /* guest addr of first free chunk (0 = empty) */
     uint32_t used, peak;
+    uint32_t nalloc;            /* live chunks — O(1) gheap_empty */
+    unsigned oom_n;             /* per-heap OOM rate limit */
     char name[32];
 };
 #define CH_SIZE(a)   (rt_r32_h(a + 4) & ~7u)
@@ -254,7 +256,14 @@ uint32_t gheap_alloc(GHeap *h, uint32_t size, uint32_t align) {
     if (ch) {
         h->used += CH_SIZE(ch);
         if (h->used > h->peak) h->peak = h->used;
+        h->nalloc++;
         r = ch + 8;
+    } else {
+        uint32_t total = h->end - h->base, mf = 0;
+        for (int b = 0; b < NBINS; b++)
+            for (uint32_t f = h->bins[b]; f; f = rt_r32_h(f + 8)) if (CH_SIZE(f) > mf) mf = CH_SIZE(f);
+        RT_LOGW("gheap %s (%08x): OOM #%u (size %u align %u; used %u/%u, peak %u, max_free %u)",
+                h->name, h->base, ++h->oom_n, size, align, h->used, total, h->peak, mf);
     }
     pthread_mutex_unlock(&h->lock);
     if (!r) { static unsigned oom_n; if (oom_n++ < 8 || (oom_n & 1023) == 0) RT_LOGW("gheap %s: out of memory (size %u align %u, used %u) [#%u]", h->name, size, align, h->used, oom_n); }
@@ -266,12 +275,35 @@ void gheap_free(GHeap *h, uint32_t p) {
     if (!gheap_owns(h, p)) { RT_LOGE("gheap %s: free of foreign pointer %08x", h->name, p); return; }
     pthread_mutex_lock(&h->lock);
     h->used -= CH_SIZE(p - 8);
+    h->nalloc--;
     free_chunk(h, p - 8);
     pthread_mutex_unlock(&h->lock);
 }
 
 uint32_t gheap_usable(GHeap *h, uint32_t p) { (void)h; return p ? CH_SIZE(p - 8) - 8 : 0; }
 
+uint32_t gheap_nalloc(GHeap *h) { return h ? h->nalloc : 0; }
+
+/* host-side alignment of a live chunk: gheap_alloc's align>8 path guarantees 8-byte payload
+ * alignment, so the returned pointer is always payload-aligned */
+static uint32_t chunk_align(uint32_t ch) { return ch ? (CH_SIZE(ch) + 7) & ~7u : 8; }
+
+uint32_t gheap_reallocalign(GHeap *h, uint32_t p, uint32_t size, uint32_t align) {
+    if (!h) return 0;
+    if (align < 8) align = 8;
+    if (p) {
+        if (chunk_align(p) >= align && gheap_usable(h, p) >= size) return p;
+        uint32_t np = gheap_alloc(h, size, align);
+        if (!np) return 0;
+        uint32_t keep = gheap_usable(h, p) < size ? gheap_usable(h, p) : size;
+        memcpy(g_mem + np, g_mem + p, keep);
+        gheap_free(h, p);
+        return np;
+    }
+    return gheap_alloc(h, size, align);
+}
+
+uint32_t gheap_peak(GHeap *h) { return h ? h->peak : 0; }
 uint32_t gheap_realloc(GHeap *h, uint32_t p, uint32_t size) {
     if (!p) return gheap_alloc(h, size, 8);
     if (!size) { gheap_free(h, p); return 0; }
