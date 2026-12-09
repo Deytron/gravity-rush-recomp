@@ -29,11 +29,12 @@ import java.util.function.Supplier;
 final class GamePerformance {
     private static final long SAMPLE_MS = 5_000;
     private static final long MAX_CSV_BYTES = 1024 * 1024;
-    private static final String CSV_HEADER = "elapsed_ms,presented_fps,mean_frame_interval_ms,"
+    private static final String CSV_HEADER = "elapsed_ms,presented_fps,mean_frame_interval_ms,cpu_time_ms_per_frame,"
             + "process_cpu_percent_one_core,game_pss_mib,system_available_ram_mib,battery_temp_c,android_thermal_status,"
             + "system_used_ram_mib,system_total_ram_mib,soc_temp_c,gpu_busy_percent,gpu_clock_mhz,"
             + "gpu_max_clock_mhz,game_kgsl_kernel_mib,gpu_queue_elapsed_ms_per_frame,"
-            + "gpu_timestamp_coverage_ms_per_frame,one_percent_low_fps,vulkan_driver\n";
+            + "gpu_timestamp_coverage_ms_per_frame,one_percent_low_fps,vulkan_driver,"
+            + "cpu_freq_mhz_per_core,thermal_zones_celsius,run_meta\n";
     private static final double MIB = 1024.0 * 1024;
     private static final double GIB = MIB * 1024;
 
@@ -167,6 +168,8 @@ final class GamePerformance {
         private long lastMs = -1;
         private long lastPresentCount = -1;
         private long lastCpuMs = -1;
+        private long lastCpuDelta = -1;   /* previous Process.getElapsedCpuTime() sample, for per-frame CPU time */
+        private String runMeta;   /* comparable-run metadata, built once on first sample */
         // Read and written only on the main thread.
         private PerformanceOverlay mode;
         private Readout latest;
@@ -201,7 +204,10 @@ final class GamePerformance {
             lastMs = now;
             lastPresentCount = count;
             lastCpuMs = cpuMs;
-
+            // Per-frame CPU time: process-wide CPU delta over the frames in this window.
+            String cpuFrame = lastCpuDelta >= 0 && cpuMs >= lastCpuDelta && hasFrameDelta && frames > 0
+                    ? decimal.format((cpuMs - lastCpuDelta) * 1000.0 / frames) : "";
+            lastCpuDelta = cpuMs;
             Debug.getMemoryInfo(processMemory);
             int pssKb = processMemory.getTotalPss();
             String pss = pssKb > 0 ? decimal.format(pssKb / 1024.0) : "";
@@ -226,6 +232,8 @@ final class GamePerformance {
             String maxClock = counter(sensors.gpuMaxClockMhz());
             long kgslBytes = sensors.kgslKernelBytes();
             String kgslMemory = kgslBytes < 0 ? "" : decimal.format(kgslBytes / MIB);
+            String cpuFreq = cpuFreqColumn(sensors.cpuFreqMhz());
+            String thermalZones = sensors.thermalZonesCelsius();
 
             if (active != this) return;
             int intervalCount = 0;
@@ -246,12 +254,15 @@ final class GamePerformance {
             int missingGpu = !graphicsAvailable || gpu[0] == 1 ? R.string.performance_unsupported
                     : first || gpu[0] == 0 ? R.string.performance_waiting : R.string.performance_no_sample;
             if (sessionStartMs < 0) sessionStartMs = now;
-            appendCsv((now - sessionStartMs) + "," + fps + "," + interval + "," + cpu + "," + pss + ","
+            if (runMeta == null) runMeta = runMeta();
+            appendCsv((now - sessionStartMs) + "," + fps + "," + interval + "," + cpuFrame + "," + cpu + "," + pss + ","
                     + (hasRam ? decimal.format(available / MIB) : "") + "," + temp + ","
                     + (thermal == null ? "" : thermal.name()) + ","
                     + (hasRam ? decimal.format(used / MIB) + "," + decimal.format(total / MIB) : ",") + ","
                     + soc + "," + busy + "," + clock + "," + maxClock + "," + kgslMemory + "," + queue
-                    + "," + coverage + "," + low + "," + (driver == null ? "" : "\"" + driver.replace("\"", "\"\"") + "\"") + "\n");
+                    + "," + coverage + "," + low + "," + (driver == null ? "" : "\"" + driver.replace("\"", "\"\"") + "\"")
+                    + "," + cpuFreq + "," + (thermalZones.isEmpty() ? "" : "\"" + thermalZones + "\"")
+                    + "," + (runMeta == null ? "" : "\"" + runMeta + "\"") + "\n");
             Readout sample = new Readout(first, fps, interval, cpu, pss, ram, temp, soc, thermal,
                     busy, clock, maxClock, kgslMemory, queue, coverage, low, graph, driver, missingGpu);
             main.post(() -> {
@@ -296,6 +307,30 @@ final class GamePerformance {
 
     private static String counter(long value) {
         return value < 0 ? "" : Long.toString(value);
+    }
+
+    /** Comparable-run metadata: device, Android version, app version, GPU timing generation. */
+    private String runMeta() {
+        try {
+            String manufacturer = android.os.Build.MANUFACTURER;
+            String model = android.os.Build.MODEL;
+            String androidVersion = android.os.Build.VERSION.RELEASE;
+            String appVersion = context.getPackageManager() != null
+                    ? context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName : "?";
+            return manufacturer + " " + model + " | Android " + androidVersion + " | app " + appVersion;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private static String cpuFreqColumn(java.util.List<Long> mhz) {
+        if (mhz == null || mhz.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (long v : mhz) {
+            if (sb.length() > 0) sb.append(';');
+            sb.append(v >= 0 ? v : -1);
+        }
+        return sb.toString();
     }
 
     private enum Thermal {

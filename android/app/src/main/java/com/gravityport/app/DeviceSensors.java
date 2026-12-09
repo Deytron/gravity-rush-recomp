@@ -14,6 +14,8 @@ final class DeviceSensors {
     private final File thermal;
     private final Path busy, clock, devfreqClock, maxClock, kernelMemory;
     private List<Path> socZones;
+    private List<Path> cpuFreqPaths;   /* cpufreq/scaling_cur_freq per core (one read each sample) */
+    private List<Path> thermalZones;   /* every thermal_zone temp + type (raw thermal evidence) */
 
     DeviceSensors(Path sys, int pid) {
         thermal = sys.resolve("class/thermal").toFile();
@@ -24,6 +26,66 @@ final class DeviceSensors {
         maxClock = adreno.resolve("max_gpuclk");
         kernelMemory = sys.resolve("class/kgsl/kgsl/proc").resolve(Integer.toString(pid)).resolve("kernel");
     }
+
+    /** Per-core current frequency in MHz (one entry per core that exposes scaling_cur_freq; empty when unreadable). */
+    List<Long> cpuFreqMhz() {
+        if (cpuFreqPaths == null) {
+            cpuFreqPaths = new ArrayList<>();
+            File cores = new File("/sys/devices/system/cpu");
+            File[] dirs = cores.listFiles((dir, name) -> name.matches("cpu\\d+"));
+            if (dirs != null) {
+                List<File> sorted = new ArrayList<>();
+                for (File d : dirs) sorted.add(d);
+                sorted.sort((a, b) -> Integer.compare(num(a.getName()), num(b.getName())));
+                for (File d : sorted) {
+                    Path p = d.toPath().resolve("cpufreq/scaling_cur_freq");
+                    if (Files.isReadable(p)) cpuFreqPaths.add(p);
+                }
+            }
+        }
+        List<Long> mhz = new ArrayList<>(cpuFreqPaths.size());
+        for (Path p : cpuFreqPaths) {
+            long hz = number(read(p));
+            mhz.add(hz > 0 ? mhz(hz) : -1L);
+        }
+        return mhz;
+    }
+
+    /** Raw thermal zones: hottest temp in °C plus a "type=value" evidence string for the CSV. */
+    String thermalZonesCelsius() {
+        if (thermalZones == null) {
+            thermalZones = new ArrayList<>();
+            File[] zones = thermal.listFiles((dir, name) -> name.startsWith("thermal_zone"));
+            if (zones != null) {
+                List<File> sorted = new ArrayList<>();
+                for (File z : zones) sorted.add(z);
+                sorted.sort((a, b) -> num(a.getName()) - num(b.getName()));
+                for (File z : sorted) thermalZones.add(z.toPath().resolve("temp"));
+            }
+        }
+        if (thermalZones.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (Path p : thermalZones) {
+            long raw = number(read(p));
+            if (raw == Long.MIN_VALUE) continue;
+            double celsius = raw >= 1000 || raw <= -1000 ? raw / 1000.0 : raw;
+            if (celsius < -40 || celsius > 150) continue;
+            if (sb.length() > 0) sb.append(';');
+            Path zone = p.getParent();
+            String type = zone.getFileName().toString();
+            String typeName = read(zone.resolve("type"));
+            if (typeName.isEmpty()) typeName = type;
+            sb.append(typeName).append('=').append(decimal1(celsius));
+        }
+        return sb.toString();
+    }
+
+    private static int num(String name) {
+        try { return Integer.parseInt(name.replaceAll("\\D", "")); }
+        catch (NumberFormatException e) { return -1; }
+    }
+
+    private static String decimal1(double v) { return String.format(Locale.ROOT, "%.1f", v); }
 
     int gpuBusyPercent() {
         String raw = read(busy);
