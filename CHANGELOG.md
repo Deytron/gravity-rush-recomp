@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- gheap OOM warnings are diagnosed: the 5 missing `sceClibMspace*` imports are implemented (both `mspace_*` NID prefixes registered), per-heap OOM diagnostics rate-limit the log, and `MspaceMallocStats`/`IsHeapEmpty`/`MallocUsableSize` are wired. Allocator strategy deferred until device logs show the failure mode.
+- Green artifacts: `GXM_SENTINEL=1` clears every non-continued color pass to magenta so fb-fetch never-written regions are visible; `GXM_FBFETCH=A|B` selects the path at runtime; the path is logged at init.
+- Dialogue flash: rate-limited `ring: overrun` / `ring: all slots in flight` logs, plus a 512-entry draw ring (`GXM_DRAWLOG=1`). Leading hypothesis: the 0.35 s captured-frame UI hold (`g_cap_t`).
+- Recompiler gaps documented (3 unsupported CP2 instructions + 1 unresolved indirect jump → `rt_call`); regen steps in `recomp/README.md`.
+- New docs: `meta/rp5_verification.md` (RP5 test protocol, M1–M7, CSV fields, log greps) and `meta/rp5_60fps_plan.md` (prioritized path to locked 60 fps).
+
 ## [PC builder 0.1.1](https://github.com/notquite28/gravity-rush-recomp/releases/tag/pc-builder-v0.1.1) - 2026-12-06
 
 - Refreshed the source download and quick-start guide for Android bootstrap 0.3.9, including Windows setup through WSL 2.

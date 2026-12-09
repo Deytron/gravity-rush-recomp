@@ -12,7 +12,23 @@ successfully and continued through the first native build and launch.
 | --- | --- |
 | PKG import | Executable verification logged no percentage. The importer returned `result 0: OK` after about 9 seconds, excluding the preceding source downloads and importer build. |
 | First build | The recompiler reported 21,114 functions, three unsupported instructions, and one unresolved item. All 617 shaders translated and validated, and `grport` linked and passed the arm64 check. |
-| First launch | The runtime selected MoltenVK 1.4.2. It logged guest heap allocation warnings during gameplay and continued logging afterward. No crash appeared in the portion reviewed. |
+
+## Open issues (2026-12-09)
+
+Working list for the current branch. Ranked plan: (1) gheap OOM, (2) green
+artifacts, (3) dialogue flash, (5) recompiler gaps, then diagnostics, GPU, CPU
+and thermals work, then the 60 fps audit. The RP5 verification protocol is in
+[meta/rp5_verification.md](meta/rp5_verification.md); the prioritised path to a
+locked 60 fps is in [meta/rp5_60fps_plan.md](meta/rp5_60fps_plan.md).
+
+| # | Issue | State |
+| --- | --- | --- |
+| 1 | gheap OOM warnings | Done (diagnosis). The 5 missing `sceClibMspace*` imports are implemented, both `mspace_*` NID prefixes are registered, per-heap OOM diagnostics rate-limit the log, and `cl_MspaceMallocStats`/`IsHeapEmpty`/`MallocUsableSize` are wired. Allocator strategy stays deferred until device logs show high `max_free` (fragmentation) or used≈capacity (true exhaustion). |
+| 2 | Transient green artifacts | Instrumented. Fbf path A/B selection is logged at init; `GXM_SENTINEL=1` clears every non-continued color pass to magenta so never-written regions are visible; `GXM_FBFETCH=A\|B` selects the path at runtime. Device comparison (A vs B, System vs Turnip) is the remaining M5 protocol. |
+| 3 | Dialogue text flash | Instrumented. `ring: overrun` / `ring: all slots in flight` are rate-limited in `vkc_ring_alloc`; a 512-entry draw ring dumps with `GXM_DRAWLOG=1` on display-scene start. Leading hypothesis: the captured-frame blit classifies the scene as a UI screen for `WIDE_UI_HOLD` 0.35 s (`g_cap_t`), showing the old text for one frame. |
+| 4 | 60 fps timing coverage | Pending. `tools/patches60.py` (219 verified entries) vs the hazard list in [meta/timing.md](meta/timing.md); manual test checklist. |
+| 5 | Recompiler gaps | Done (documented). 3 unsupported CP2 insns (`ldc2`/`stc2`/`stc2l`, one bogus data-scan path) + 1 unresolved indirect jump → `rt_call`. Regen steps in [recomp/README.md](recomp/README.md) §Gap identification. |
+| 6 | Measurement gaps | Pending. The CSV already records fps, intervals, 1% low, GPU work/queue spans, thermal status, driver and KGSL allocations; missing per-core CPU freq, GPU freq, raw thermal zones, per-frame CPU time and comparable-run metadata (see [meta/rp5_60fps_plan.md](meta/rp5_60fps_plan.md) C). |
 
 This verifies the local PKG-to-launch path, not a full playthrough, cache reuse,
 save restoration across an app replacement, or update discovery. The WSL PC
@@ -116,7 +132,7 @@ does not isolate either change's contribution.
 ## Intermittent rendering issues
 
 - **Dialogue text flashes in the top-left.** Reported when tapping to advance a dialogue bubble: the same text briefly appears outside the bubble, then disappears. The 60 fps recording of two advances in the Kat/Dusty dialogue showed the old text clear and the next line appear normally. A later retry also did not reproduce the flash. On recurrence, note the line being advanced and whether the flashed text is the outgoing or incoming line. Capture the tap and the next few frames before changing settings.
-- **Transient green artifacts.** Green rendering artifacts sometimes appear and clear on their own. No affected frame or exact timestamp was captured. The checked bootstrap session ran at 60 fps and 2× on the Qualcomm System driver, using framebuffer-fetch path B. The runtime log and game-process logcat showed no missing shader, Vulkan error, or device loss. The guest logged repeated `gheap mspace: out of memory` warnings, but none can be tied to a green frame. There is no evidence yet that this is the previously fixed duplicate viewport. Capture the scene and device time first; then compare System and Turnip at the same frame rate and render scale if the scene can be replayed.
+- **Transient green artifacts.** Green rendering artifacts sometimes appear and clear on their own. No affected frame or exact timestamp was captured. The checked bootstrap session ran at 60 fps and 2× on the Qualcomm System driver, using framebuffer-fetch path B. The runtime log and game-process logcat showed no missing shader, Vulkan error, or device loss. The guest logged repeated `gheap mspace: out of memory` warnings, but none can be tied to a green frame — issue 1 fixed the warning spam and added per-heap diagnostics; `GXM_SENTINEL=1` (issue 2) makes never-written regions visible as magenta. Capture the scene and device time first; then compare System and Turnip, and fbf path A vs B, at the same frame rate and render scale if the scene can be replayed (M5).
 
 ## What changed
 
