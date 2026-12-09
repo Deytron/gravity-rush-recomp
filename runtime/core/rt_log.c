@@ -1,4 +1,5 @@
 /* rt_log.c — runtime log (file + stderr/logcat via platform), fatal errors, crash handler. */
+#define _GNU_SOURCE 1   /* REG_RIP in sys/ucontext.h (x86_64 Linux) */
 #include "rt.h"
 #include "../platform.h"
 #include <stdarg.h>
@@ -15,7 +16,10 @@
 #  include <unistd.h>
 #  ifdef __APPLE__
 #    include <sys/ucontext.h>
+#  elif defined(__x86_64__) && defined(__linux__)
+#    include <sys/ucontext.h>
 #  endif
+
 #endif
 
 static FILE *g_logf;
