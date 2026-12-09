@@ -101,3 +101,17 @@ GR_GEN_DIR=gen60 python recomp/test/difftest.py func --limit 2500
   (IT block, conditional, branch target, IT instruction, movw/movt feeding a const-resolved call), and patches
   that are not decoded as code.
 - 30 fps `gen/` stays the default output.
+
+## Gap identification (2026-11-26 report)
+- 3 unsupported instructions (`ldc2`, `stc2`, `stc2l` — ARMv7 coprocessor 2, emitted as `rt_trap` in
+  one bogus data-scan function path). Data-scan paths are weak: `discover.py` only adds them when a
+  pointer in the image points at the address. They never run unless the game calls into that path.
+- 1 unresolved indirect jump (a `blx/bx reg` whose target the CFG cannot resolve): emitted as
+  `rt_call(c, pc)` — fine as long as the target is in the function table; if it is not, the game
+  fatals with `missing function 0x...` (recorded in `meta/missing_functions.txt`).
+- After a regen (ELF is a private input — run on the machine that has the dump):
+  `python recomp/main.py`, then inspect `gen/recomp_stats.json` (`funcs.<addr>.unsup`,
+  `funcs.<addr>.unres`; `unsupported_hist` is the mnemonic histogram) or the `top unsupported:` line
+  on stdout. Same info in `meta/recomp_status.md` (regenerate with `python recomp/test/report.py`).
+- Runtime checks on the device: grep the log for `missing function 0x` and `trap at` (`rt_trap`),
+  and `cat <meta dir>/missing_functions.txt` after a session.
