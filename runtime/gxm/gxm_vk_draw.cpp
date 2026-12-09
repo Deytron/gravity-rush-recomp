@@ -108,6 +108,13 @@ bool g_no_ub_extent = getenv("GXM_NO_UB_EXTENT") != nullptr;   /* debug: ignore 
 bool g_depth_direct = !getenv("GXM_DEPTH_COPY");   /* GXM_DEPTH_COPY=1: old path, copy depth textures through the ring */
 int g_ub_late = 0;   /* GXM_UB_LATE=1: count uniform buffers whose guest memory changed between the draw and the end of the pass; =2: also re-upload them (GPU-time read, as on the Vita) */
 bool g_render_area = false;   /* GXM_RENDER_AREA=1: passes started by a self-sampling split only cover the rectangle of the draw that caused it (cheaper load/store on tilers) */
+
+/* ---- ring buffer of recent draws (debug: dump with GXM_DRAWLOG on a display-scene start) ---- */
+struct DrawRec { uint64_t frame = 0, scene = 0; uint32_t pass = 0, prim = 0, count = 0, vp = 0, fp = 0; };
+#define NDRAW 512
+static DrawRec g_drawring[NDRAW];
+static std::atomic<unsigned> g_drawring_idx{0};
+
 bool g_sentinel = false;   /* GXM_SENTINEL=1: every non-continued color pass clears its target to magenta (debug: fbf never-written regions show up as magenta) */
 #define TRACE(...) do { if (g_trace) rt_log(RT_LOG_INFO, "GXMT: " __VA_ARGS__); } while (0)
 
@@ -462,7 +469,10 @@ static bool wide_ui_screen() { double t = wide_now(); return t - g_comic_t < WID
 bool vk_begin_scene_impl(Ctx &c, const RenderTargetObj *rt, const SurfaceDesc &cd, const DepthDesc &ds, SyncObj *vsync, SyncObj *fsync) {
     if (!V.dev) return false;
     if (cd.width == 960 && cd.height == 544 && cd.data == 0x71400000u) g_comic_t = wide_now();
-    if (cd.data == 0x70000000u || cd.data == 0x70140000u || cd.data == 0x70280000u) { extern void gxm_debug_dump_targets(uint64_t); gxm_debug_dump_targets(V.frame); }   /* debug: dump when the final (display) scene starts */
+    if (cd.data == 0x70000000u || cd.data == 0x70140000u || cd.data == 0x70280000u) {
+        extern void gxm_debug_dump_targets(uint64_t); gxm_debug_dump_targets(V.frame);   /* debug: dump when the final (display) scene starts */
+        if (getenv("GXM_DRAWLOG")) { unsigned end = g_drawring_idx.load(), n = end < NDRAW ? end : NDRAW; for (unsigned i = end - n; i != end; i++) { const DrawRec &d = g_drawring[i % NDRAW]; GXM_LOGI("drawlog: frame %llu scene %llu pass %u prim %u n %u vp %08x fp %08x", (unsigned long long)d.frame, (unsigned long long)d.scene, d.pass, d.prim, d.count, d.vp, d.fp); } }
+    }
     S = Scene();
     S.ctx = &c; S.cd = cd; S.ds = ds; S.vsync = vsync; S.fsync = fsync; S.vw = cd.width; S.vh = cd.height; S.scale = V.scale; S.scene_id = ++V.epoch;
     S.col = get_color_img(cd);
@@ -1551,6 +1561,7 @@ static int vk_draw_impl(Ctx &c, uint32_t prim, uint32_t idxfmt, uint32_t index_d
         { uint64_t sg4 = pnow(); g_prof.s_pipe += pd(sg3, sg4); g_prof.s_rec += pd(sg3, sg4); }
         vkCmdDrawIndexed(cb, (uint32_t)draw_count, 1, 0, -(int32_t)mn, 0);
         S.draws++; S.pass_draws++; g_prof.draws++;
+        { DrawRec &dr = g_drawring[g_drawring_idx.fetch_add(1) % NDRAW]; dr.frame = V.frame; dr.scene = S.scene_id; dr.pass = S.pass_id; dr.prim = prim; dr.count = count; dr.vp = (uint32_t)vprog->hash; dr.fp = (uint32_t)fprog->hash; }
         return GXM_OK;
     }
     return GXM_OK;

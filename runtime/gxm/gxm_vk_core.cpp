@@ -369,8 +369,9 @@ uint8_t *vkc_ring_alloc(uint64_t bytes, uint64_t align, uint64_t *out_off) {
             const Slot &s = V.slots[i];
             if (!s.recording && s.serial && !vk_serial_done(s.serial) && s.rb < ob) { ob = s.rb; oldest = i; }
         }
-        if (oldest < 0) { bool had; { std::lock_guard<std::mutex> qk(V.queue_mu); had = !g_pend.empty(); } if (had) { flush_pending(); continue; } return nullptr; }
+        if (oldest < 0) { bool had; { std::lock_guard<std::mutex> qk(V.queue_mu); had = !g_pend.empty(); } if (had) { flush_pending(); continue; } static unsigned rn = 0; if (rn < 8 || (rn % 1024) == 0) GXM_LOGW("ring: all slots in flight, alloc %llu B fails (%u times; head %llu)", bytes, ++rn); return nullptr; }
         { uint64_t t0 = rt_time_us(); vk_wait_serial(V.slots[oldest].serial); g_prof.ring_us += rt_time_us() - t0; }
+        { static unsigned rn2 = 0; if (rn2 < 8 || (rn2 % 1024) == 0) GXM_LOGW("ring: overrun, waiting on slot %d serial %llu (head %llu, alloc %llu B, %u times)", oldest, V.slots[oldest].serial, V.ring_head, bytes, ++rn2); uint64_t t0 = rt_time_us(); vk_wait_serial(V.slots[oldest].serial); g_prof.ring_us += rt_time_us() - t0; }
     }
     V.ring_head = p + bytes; *out_off = phys;
     return V.ring_ptr + phys;
