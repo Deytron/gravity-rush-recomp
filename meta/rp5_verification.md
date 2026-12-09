@@ -98,6 +98,28 @@ thermal_zones_celsius, run_meta`.
 
 ## Manual test checklist (issue 4, 60 fps audit)
 
-See [meta/timing.md](timing.md) hazard list. At 60 fps verify: physics step,
-camera lerps, QTE timers, fades/wipes, gravity-shift, audio sync, input repeat,
-and the opening timing (already fixed: `0x810efb12` + airborne damping).
+Run once at 60 fps after M1 passes (device warm, same scene sequence).
+Each item maps to a hazard in [meta/timing.md](timing.md) §5/§6 and the patch
+manifest ([meta/patches_60fps.md](patches_60fps.md)); record pass/fail and a
+note in the CSV-adjacent log or `meta/shots/`.
+
+| # | Hazard (timing.md ref) | Test | Pass criterion |
+| --- | --- | --- | --- |
+| 1 | Master dt + Hz + tick step (§5.1 rows 2–4) | Free-roam camera + Kat movement | Movement/rotation speeds feel identical to the 30 fps reference; no 2× or ½× drift |
+| 2 | Havok step, cloth, ragdoll (§6.2) | Kat's scarf/hair in wind; a fall with ragdoll | No visible spring jitter or over-stiff cloth; landing pose same as reference |
+| 3 | Screen fades + UI fader (§5.1 Screen Fades) | Area transition, menu open/close | Fade durations equal the 30 fps reference (not 2× faster) |
+| 4 | HUDFatal QTE windows (§5.1 Boss HUDFatal) | A boss finisher QTE | QTE window duration matches reference; no instant fail |
+| 5 | Timer ×30→×60 conversions (§5.1 Challenge Timer) | Challenge mission stopwatch + countdown | Stopwatch advances at the same rate; countdown reaches 0 at the same time |
+| 6 | Lua `wait(N)` + task delays (§5.1, §6.1) | A scripted event with `Fn_Common_Wait` (e.g. a mission beat) | Event beats fire at reference wall-clock times |
+| 7 | Lua `for i = 0, sec*30 do wait() end` helpers (§6.1) | Mission banner / caption display | Banner/caption display time ≈ reference (coroutine resumes after 0.5·sec) |
+| 8 | Airborne sideways damping (§5.1) | Opening cutscene fall into the next gravity volume | Kat reaches the volume at the reference time (the `0x811a4d54` vsqrt fix) |
+| 9 | Polydemo clock (`0x810efb12`) | Opening 3D polygonal demo | Demo clock advances 1,250 ticks/frame; no fast-forward |
+| 10 | Projectile speed/homing scale (§2b projectile) | Cannon / sky-enemy bullets | Bullet travel and homing match reference speeds |
+| 11 | BGM ducking + ComicDemo throttle (§6.3) | A comic cutscene; a BGM duck moment | Cosmetic only; note any visibly off transition (expected ~0.25 s sub-clips) |
+| 12 | Audio sync (SoundTick optional patch) | Any cutscene with dialogue | No audible drift or envelope clicks vs the 30 fps reference |
+| 13 | Input repeat (frame-scaled) | Hold a direction in free-roam | Repeat rate matches reference; no double-speed menu scroll |
+| 14 | Gravity-shift + camera lerps (§5.1 master dt) | Full gravity shift + camera follow | Shift distance and camera catch-up match reference |
+
+Already verified on desktop: opening timing (`0x810efb12` + airborne damping,
+[meta/fps60_status.md](fps60_status.md)); 227/227 patch entries verified with 0
+rejects. The 120 fps set is generated but not replayed.

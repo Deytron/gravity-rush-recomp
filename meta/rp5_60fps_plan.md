@@ -12,7 +12,7 @@ Current branch: issues 1–3 + 5 instrumented (see [PROGRESS.md](../PROGRESS.md)
 | B | GPU work: fbf cost on Adreno, render-pass count, pipeline prewarm, resolution presets | GPU-bound scenes dominate | gpu_busy %, queue spans |
 | C | CPU work: generated-code overhead, compiler flags (-O2/-O3, ThinLTO, -mcpu=cortex-a77, PGO), simpleperf, threading | cold builds are ~15 min; flags must not regress the 30 fps path | per-frame CPU time |
 | D | Thermals: 15-min sustained | RP5 is a small fanless device | thermal curve, throttle point |
-| E | 60 fps audit: `tools/patches60.py` (219 entries) vs `meta/timing.md` hazard list | correctness of the 60 fps mode | manual checklist |
+| E | 60 fps audit: `tools/patches60.py` (227 entries: 5 + 222, 0 rejected) vs `meta/timing.md` hazard list | correctness of the 60 fps mode | manual checklist (done offline; device playthrough pending) |
 
 ## C. Measurement gaps to close first (issue 6) — DONE
 
@@ -51,10 +51,16 @@ Closed by the CSV diagnostics (commit `7fdc00e`):
 
 ## E. 60 fps audit
 
-`tools/patches60.py` (219 verified entries + `SANCTIONED_REWRITES`) vs
+`tools/patches60.py` (227 verified entries: 5 stage-1 `data32` + 222 stage-2
+`thumb_insn`, 0 rejected) vs
 `meta/timing.md` hazard list: physics, fades, QTE, timers, camera lerps,
 gravity-shift, audio sync, input repeat. Manual test checklist in
 [meta/rp5_verification.md](rp5_verification.md).
+
+Audit status (2026-12-09): the offline half is done — manifest 227/227 verified,
+0 rejected; 14-item manual test checklist added to
+[meta/rp5_verification.md](rp5_verification.md). The device playthrough of that
+checklist is the remaining half.
 
 ## Decision rule
 

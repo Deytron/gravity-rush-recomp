@@ -8,6 +8,7 @@
 - Recompiler gaps documented (3 unsupported CP2 instructions + 1 unresolved indirect jump → `rt_call`); regen steps in `recomp/README.md`.
 - Performance CSV adds `cpu_time_ms_per_frame` (per-frame CPU time), `cpu_freq_mhz_per_core` (per-core `scaling_cur_freq`), `thermal_zones_celsius` (raw thermal zone readings) and `run_meta` (device, Android release, app version) — the measurement gaps closed before the 60 fps plan (issue 6).
 - New docs: `meta/rp5_verification.md` (RP5 test protocol, M1–M7, CSV fields, log greps) and `meta/rp5_60fps_plan.md` (prioritized path to locked 60 fps).
+- 60 fps timing audit (issue 4): the patch manifest verifies 227/227 entries (5 stage-1 `data32` + 222 stage-2 `thumb_insn`, 0 rejected); a 14-item manual test checklist mapping every `meta/timing.md` hazard to an RP5 test is in `meta/rp5_verification.md`. Device playthrough pending; stale "219" counts fixed in `PROGRESS.md` and `meta/rp5_60fps_plan.md`.
 
 ## [PC builder 0.1.1](https://github.com/notquite28/gravity-rush-recomp/releases/tag/pc-builder-v0.1.1) - 2026-12-06
 
