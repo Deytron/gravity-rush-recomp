@@ -108,6 +108,7 @@ bool g_no_ub_extent = getenv("GXM_NO_UB_EXTENT") != nullptr;   /* debug: ignore 
 bool g_depth_direct = !getenv("GXM_DEPTH_COPY");   /* GXM_DEPTH_COPY=1: old path, copy depth textures through the ring */
 int g_ub_late = 0;   /* GXM_UB_LATE=1: count uniform buffers whose guest memory changed between the draw and the end of the pass; =2: also re-upload them (GPU-time read, as on the Vita) */
 bool g_render_area = false;   /* GXM_RENDER_AREA=1: passes started by a self-sampling split only cover the rectangle of the draw that caused it (cheaper load/store on tilers) */
+bool g_sentinel = false;   /* GXM_SENTINEL=1: every non-continued color pass clears its target to magenta (debug: fbf never-written regions show up as magenta) */
 #define TRACE(...) do { if (g_trace) rt_log(RT_LOG_INFO, "GXMT: " __VA_ARGS__); } while (0)
 
 }  // namespace
@@ -117,6 +118,7 @@ bool g_render_area = false;   /* GXM_RENDER_AREA=1: passes started by a self-sam
 void vkd_init() {
     g_color_load = env_flag("GXM_COLOR_LOAD", true);
     g_render_area = env_flag("GXM_RENDER_AREA", false); g_ub_late = getenv("GXM_UB_LATE") ? atoi(getenv("GXM_UB_LATE")) : 0;
+    g_sentinel = env_flag("GXM_SENTINEL", false);
     { const char *e = getenv("GXM_ASYNC_PIPELINES"); g_pipe_async_mode = e ? atoi(e) : -1; g_pipe_async = g_pipe_async_mode == 1; }
     g_skip_missing = env_flag("GXM_SKIP_MISSING", true); g_trace = getenv("GXM_TRACE") ? atoi(getenv("GXM_TRACE")) : 0;
 }
@@ -415,6 +417,7 @@ static void begin_pass(bool continued, const Scene::Rc *area = nullptr) {
     else if (continued) { cl = LOP_LOAD; cinit = true; } else cl = col->valid ? (g_color_load ? LOP_LOAD : (col->sx != col->sy ? LOP_CLEAR : LOP_DONT_CARE)) : LOP_CLEAR;   /* widened targets: clear (the wings are never written when only the 16:9 HUD is drawn) */
     int dl = LOP_DONT_CARE; bool dinit = false; VkClearValue clears[2]{};
     clears[0].color = { { 0, 0, 0, 1 } };
+    if (g_sentinel && !continued && !hidden) { cl = LOP_CLEAR; clears[0].color.float32[0] = 1.0f; clears[0].color.float32[1] = 0.0f; clears[0].color.float32[2] = 1.0f; clears[0].color.float32[3] = 1.0f; }   /* GXM_SENTINEL: magenta so never-written regions are visible */
     if (dep) {
         if (continued || ((S.ds.flags & 2) && dep->valid)) { dl = LOP_LOAD; dinit = true; }
         else { dl = LOP_CLEAR; clears[1].depthStencil = { S.ds.bg_depth, (uint32_t)S.ds.bg_stencil }; }
