@@ -14,19 +14,15 @@ Current branch: issues 1–3 + 5 instrumented (see [PROGRESS.md](../PROGRESS.md)
 | D | Thermals: 15-min sustained | RP5 is a small fanless device | thermal curve, throttle point |
 | E | 60 fps audit: `tools/patches60.py` (219 entries) vs `meta/timing.md` hazard list | correctness of the 60 fps mode | manual checklist |
 
-## C. Measurement gaps to close first (issue 6)
+## C. Measurement gaps to close first (issue 6) — DONE
 
-The CSV (`android/app/src/main/java/com/gravityport/app/GamePerformance.java`)
-already records fps, intervals, 1% low, GPU work/queue spans, thermal status,
-Vulkan driver and KGSL allocations. Missing, to add:
+Closed by the CSV diagnostics (commit `7fdc00e`):
 
-- per-core CPU frequency (per-cluster max is enough; `/sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq`),
-- GPU frequency (already `gpu_clock_mhz` — verify it is real on Adreno 650),
-- raw thermal zones (`/sys/class/thermal/thermal_zone*/temp`),
-- per-frame CPU time (process CPU percent is 1-core normalized; add a per-frame
-  `rt_time_us()` delta in the guest or a native sampler),
-- comparable-run metadata: device, driver, scale, frame rate, cache key, APK
-  version — one header line or a sidecar so runs are comparable.
+- per-core CPU frequency: `cpu_freq_mhz_per_core` (`scaling_cur_freq` per core, cached path discovery);
+- GPU frequency: already `gpu_clock_mhz` — verify it is real on Adreno 650 at run time;
+- raw thermal zones: `thermal_zones_celsius` (`type=value` pairs for every zone, for cross-checking `soc_temp_c` and `android_thermal_status`);
+- per-frame CPU time: `cpu_time_ms_per_frame` (process CPU delta / frames, 5 s window — no guest sampler needed);
+- comparable-run metadata: `run_meta` (manufacturer/model, Android release, app versionName); driver, scale and frame rate are already in their own columns / run config.
 
 ## B. GPU work items
 

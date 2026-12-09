@@ -41,11 +41,13 @@ args path; see [meta/android_build.md](android_build.md).
 In-game cog → **Share performance CSV**. The file is
 `cacheDir/performance/gravity-rush-performance.csv` (1 MiB cap, replaced on the
 next run). Columns: `elapsed_ms, presented_fps, mean_frame_interval_ms,
-process_cpu_percent_one_core, game_pss_mib, system_available_ram_mib,
-battery_temp_c, android_thermal_status, system_used_ram_mib,
-system_total_ram_mib, soc_temp_c, gpu_busy_percent, gpu_clock_mhz,
-gpu_max_clock_mhz, game_kgsl_kernel_mib, gpu_queue_elapsed_ms_per_frame,
-gpu_timestamp_coverage_ms_per_frame, one_percent_low_fps, vulkan_driver`.
+cpu_time_ms_per_frame, process_cpu_percent_one_core, game_pss_mib,
+system_available_ram_mib, battery_temp_c, android_thermal_status,
+system_used_ram_mib, system_total_ram_mib, soc_temp_c, gpu_busy_percent,
+gpu_clock_mhz, gpu_max_clock_mhz, game_kgsl_kernel_mib,
+gpu_queue_elapsed_ms_per_frame, gpu_timestamp_coverage_ms_per_frame,
+one_percent_low_fps, vulkan_driver, cpu_freq_mhz_per_core,
+thermal_zones_celsius, run_meta`.
 
 ## M1 — Baseline (1× System 60 fps)
 
