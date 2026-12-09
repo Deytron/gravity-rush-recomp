@@ -28,7 +28,7 @@ locked 60 fps is in [meta/rp5_60fps_plan.md](meta/rp5_60fps_plan.md).
 | 3 | Dialogue text flash | Instrumented. `ring: overrun` / `ring: all slots in flight` are rate-limited in `vkc_ring_alloc`; a 512-entry draw ring dumps with `GXM_DRAWLOG=1` on display-scene start. Leading hypothesis: the captured-frame blit classifies the scene as a UI screen for `WIDE_UI_HOLD` 0.35 s (`g_cap_t`), showing the old text for one frame. |
 | 4 | 60 fps timing coverage | Pending. `tools/patches60.py` (219 verified entries) vs the hazard list in [meta/timing.md](meta/timing.md); manual test checklist. |
 | 5 | Recompiler gaps | Done (documented). 3 unsupported CP2 insns (`ldc2`/`stc2`/`stc2l`, one bogus data-scan path) + 1 unresolved indirect jump → `rt_call`. Regen steps in [recomp/README.md](recomp/README.md) §Gap identification. |
-| 6 | Measurement gaps | Pending. The CSV already records fps, intervals, 1% low, GPU work/queue spans, thermal status, driver and KGSL allocations; missing per-core CPU freq, GPU freq, raw thermal zones, per-frame CPU time and comparable-run metadata (see [meta/rp5_60fps_plan.md](meta/rp5_60fps_plan.md) C). |
+| 6 | Measurement gaps | Done. The CSV now adds `cpu_time_ms_per_frame` (per-frame CPU time), `cpu_freq_mhz_per_core` (`scaling_cur_freq` per core), `thermal_zones_celsius` (raw `type=value` pairs for every zone) and `run_meta` (device, Android release, app version) alongside the existing fps, interval, 1% low, GPU work/queue spans, thermal status, driver and KGSL columns. |
 
 This verifies the local PKG-to-launch path, not a full playthrough, cache reuse,
 save restoration across an app replacement, or update discovery. The WSL PC
