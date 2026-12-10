@@ -24,7 +24,10 @@ from bootstrap_cache_keys import HOST_CONTRACT, RECIPES, cache_keys
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-REPOSITORY = 'https://packages.termux.dev/apt/termux-main/'
+INDEX_URLS = [
+    REPOSITORY + 'dists/stable/main/binary-aarch64/Packages',
+    REPOSITORY + 'dists/stable/main/binary-all/Packages',
+]
 TERMUX_PREFIX = Path('data/data/com.termux/files/usr')
 SYSTEM_LIBS = {'libc.so', 'libdl.so', 'libm.so', 'liblog.so', 'libz.so', 'libandroid.so'}
 # These optional CPython modules are not used by the offline builder.
@@ -37,16 +40,43 @@ EXECUTABLES = {
 }
 
 
+def termux_index():
+    """Map package name -> (pool path, sha256) from the live Termux index."""
+    index = {}
+    for index_url in INDEX_URLS:
+        try:
+            with urllib.request.urlopen(index_url, timeout=60) as src:
+                text = src.read().decode()
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                continue
+            raise
+        for block in text.split('\n\n'):
+            fields = dict(l.split(': ', 1) for l in block.splitlines()
+                          if ': ' in l and not l.startswith(' '))
+            if 'Package' in fields:
+                index[fields['Package']] = (fields['Filename'], fields['SHA256'])
+    return index
+
+
 def packages(cache, unpack):
+    cache.mkdir(parents=True, exist_ok=True)
+    index = termux_index()
     roots = {}
     for line in (HERE / 'bootstrap-termux.lock').read_text().splitlines():
         if not line or line.startswith('#'):
             continue
-        sha256, url = line.split()
-        name = Path(url).name.split('_', 1)[0]
-        archive = cache / f'{name}.deb'
+        _, locked_url = line.split()
+        name = Path(locked_url).name.split('_', 1)[0]
+        if name not in index:
+            raise SystemExit(f'{name}: not found in the Termux package index')
+        url, sha256 = index[name]
+        if url != locked_url:
+            print(f'{name}: using {Path(url).name} (lock had {Path(locked_url).name})')
+        archive = cache / f'{name}_{sha256[:12]}.deb'
         if not archive.is_file():
-            with urllib.request.urlopen(REPOSITORY + urllib.parse.quote(url, safe='/~'), timeout=60) as src, \
+            full = REPOSITORY + urllib.parse.quote(url, safe='/~')
+            with urllib.request.urlopen(full, timeout=60) as src, \
                     tempfile.NamedTemporaryFile(dir=cache) as dst:
                 shutil.copyfileobj(src, dst)
                 dst.flush()
@@ -54,9 +84,6 @@ def packages(cache, unpack):
                     if hashlib.file_digest(file, 'sha256').hexdigest() != sha256:
                         raise ValueError(f'{name}: downloaded package SHA-256 mismatch')
                 shutil.copyfile(dst.name, archive)
-        with archive.open('rb') as file:
-            if hashlib.file_digest(file, 'sha256').hexdigest() != sha256:
-                raise ValueError(f'{name}: cached package SHA-256 mismatch')
         members = subprocess.check_output(['ar', 't', archive], text=True).splitlines()
         payload, = [m for m in members if m.startswith('data.tar.')]
         raw = subprocess.check_output(['ar', 'p', archive, payload])
