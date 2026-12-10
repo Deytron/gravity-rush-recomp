@@ -17,9 +17,16 @@ import tempfile
 import time
 from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
 
+# Per-title dump expectations: TITLE_ID -> {name: (size, sha256)}. US first.
 DUMP_FILES = {
-    'Gravite.psarc': (1478434880, '0aa2d2cfa44853a10553b2bf47bd3e43f1685de480adf3fa4eb8299d9bda0bcf'),
-    'args.txt': (12, '339bfd40348ea38ec0c0d3450b6f37dbd260b2251c28024162485ea2677d1fa2'),
+    'PCSA00011': {
+        'Gravite.psarc': (1478434880, '0aa2d2cfa44853a10553b2bf47bd3e43f1685de480adf3fa4eb8299d9bda0bcf'),
+        'args.txt': (12, '339bfd40348ea38ec0c0d3450b6f37dbd260b2251c28024162485ea2677d1fa2'),
+    },
+    'PCSF00024': {
+        'Gravite.psarc': (1478770752, 'e65cb9bac917e6254fbff9a786664e4555c9f4b40049ee8c251c686a2acba498'),
+        'args.txt': (12, '4800356d1407e1f72f6a7cfafc133ffa8f2926664c7065576bb9f9e299227df1'),
+    },
 }
 SAVE_ICONS = ('icon', 'icon_autosave', 'icon_empty', 'screenshot_overlay')
 TOOLS = {'clang': 'libgr_clang.so', 'lld': 'libgr_lld.so', 'glslang': 'libgr_glslang.so'}
@@ -45,8 +52,8 @@ def extract(apk_path, tools, native):
                 or not all(re.fullmatch('[0-9a-f]{64}', keys.get(k, '')) for k in ('game', 'shaders'))):
             raise ValueError('Unsupported bootstrap cache identities')
         keys = {name: keys[name] for name in ('schema', 'hostAbi', 'game', 'shaders')}
-        elf_hash = apk.read('assets/elf.sha256').strip().decode('ascii')
-        if not re.fullmatch('[0-9a-f]{64}', elf_hash):
+        elf_hashes = [line.split()[0] for line in apk.read('assets/elf.sha256').decode('ascii').splitlines() if line.strip()]
+        if not elf_hashes or not all(re.fullmatch('[0-9a-f]{64}', h) for h in elf_hashes):
             raise ValueError('Invalid bootstrap ELF identity')
         with apk.open('assets/gr-build.zip') as data, tempfile.TemporaryFile() as payload:
             shutil.copyfileobj(data, payload)
@@ -55,10 +62,10 @@ def extract(apk_path, tools, native):
         with (native / 'libgravityport.so').open('wb') as host, \
                 apk.open('lib/arm64-v8a/libgravityport.so') as data:
             shutil.copyfileobj(data, host)
-    return keys, elf_hash
+    return keys, elf_hashes
 
 
-def dump_files(args, scratch, elf_hash):
+def dump_files(args, scratch, elf_hashes):
     if args.pkg:
         if args.work_bin.stat().st_size != 512:
             raise ValueError('work.bin must be a 512-byte license file')
@@ -69,18 +76,26 @@ def dump_files(args, scratch, elf_hash):
         subprocess.run([required_tool('cc'), '-O2', '-DGR_IMPORT_USER_KEYS', '-I', source, '-o', importer,
                         ANDROID / 'tools/import_test.c', source / 'gr_import.c', source / 'gr_crypto.c'], check=True)
         subprocess.run([importer, args.pkg, args.work_bin, package_root, args.keys], check=True)
-        dump = package_root / 'ux0/app/PCSA00011'
         elf = package_root / 'eboot.bin.elf'
+        app = package_root / 'ux0/app'
+        dump = next((app / title for title in DUMP_FILES if (app / title).is_dir()), None)
+        if dump is None:
+            raise ValueError('The imported package did not produce a supported Gravity Rush game folder')
     else:
         dump = args.dump
         elf = dump / 'eboot.bin.elf'
-    if digest(elf) != elf_hash:
+    if digest(elf) not in elf_hashes:
         raise ValueError('eboot.bin.elf does not match the APK’s supported game build')
-    for name, (size, expected) in DUMP_FILES.items():
+    title = dump.name if dump.name in DUMP_FILES else None
+    if title is None:
+        title = next((t for t in DUMP_FILES if all((dump / name).is_file() for name in DUMP_FILES[t])), None)
+    if title is None:
+        raise ValueError(f'{dump} is not a supported Gravity Rush dump folder (expected ux0/app/<TITLE_ID> layout)')
+    for name, (size, expected) in DUMP_FILES[title].items():
         path = dump / name
         if path.stat().st_size != size or digest(path) != expected:
-            raise ValueError(f'{name} does not match the supported PCSA00011 01.01 dump')
-    files = {name: dump / name for name in DUMP_FILES}
+            raise ValueError(f'{name} does not match the supported Gravity Rush dump for {title}')
+    files = {name: dump / name for name in DUMP_FILES[title]}
     files['eboot.bin.elf'] = elf
     for stem in SAVE_ICONS:
         name = f'sysdata/{stem}.png'
@@ -128,10 +143,11 @@ def build(args):
             path.mkdir()
         for tool, name in TOOLS.items():
             (native / name).symlink_to(required_tool(getattr(args, tool)))
-        keys, elf_hash = extract(args.apk, tools, native)
-        if (tools / 'elf.sha256').read_text().strip() != elf_hash:
+        keys, elf_hashes = extract(args.apk, tools, native)
+        recipe_hashes = [line.split()[0] for line in (tools / 'elf.sha256').read_text().splitlines() if line.strip()]
+        if recipe_hashes != elf_hashes:
             raise ValueError('APK and recipe ELF identities do not agree')
-        files = dump_files(args, scratch, elf_hash)
+        files = dump_files(args, scratch, elf_hashes)
         start_build = time.monotonic()
         print(f'Prepare inputs: {start_build - start:.1f}s', flush=True)
         subprocess.run([sys.executable, '-B', tools / 'build_game_on_device.py', '--elf', files['eboot.bin.elf'],
@@ -150,7 +166,7 @@ def main():
     parser.add_argument('--apk', type=Path, required=True, help='Trusted ARM64 bootstrap APK matching the phone')
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument('--dump', type=Path, help='Directory with the original decrypted dump files')
-    source.add_argument('--pkg', type=Path, help='Owned PCSA00011 01.01 package')
+    source.add_argument('--pkg', type=Path, help='Owned Gravity Rush package (PCSA00011 01.01 or PCSF00024 01.00)')
     parser.add_argument('--work-bin', type=Path, help='Matching work.bin for --pkg')
     parser.add_argument('--keys', type=Path, help='Private Vita import .grkeys bundle for --pkg')
     parser.add_argument('--out', type=Path, required=True, help='New private output directory')

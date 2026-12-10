@@ -23,9 +23,14 @@ for file in eboot.bin.elf keys_private.h debug.keystore meta/functions.json meta
 done
 
 importer=android/app/src/main/cpp/import
-expected=$(awk -F '"' '/^#define EXPECTED_ELF_SHA256_HEX / {print $2}' "$importer/gr_import.c")
+# One line per supported version: <sha256> <TITLE_ID> <VERSION>; any match is accepted.
+expected=$(awk -F '"' '/^#define EXPECTED_ELF_SHA256_HEX_/ {print $2}' "$importer/gr_import.c")
 actual=$(sha256sum < "$inputs/eboot.bin.elf")
-[[ -n "$expected" && "${actual%% *}" == "$expected" ]] || fail 'Wrong eboot: expected the decrypted Gravity Rush PCSA00011 01.01 ELF.'
+ok=0
+while IFS= read -r sha; do
+    [[ "${actual%% *}" == "$sha" ]] && ok=1
+done <<< "$expected"
+[[ $ok == 1 ]] || fail 'Wrong eboot: expected the decrypted Gravity Rush PCSA00011 01.01 or PCSF00024 01.00 ELF.'
 
 umask 077
 build_step 'Checking the Android debug signing key' keytool -list -keystore "$inputs/debug.keystore" \
@@ -46,7 +51,7 @@ for table in gen/func_table.c gen60s2/func_table.c; do
 done
 (
     cd shadertool
-    # The verified PCSA00011 01.01 ELF contains the entire shader corpus.
+    # The verified PCSA00011 01.01 / PCSF00024 01.00 ELF contains the entire shader corpus.
     build_step 'Scanning the game ELF for shaders' python scan.py "$inputs/eboot.bin.elf"
     build_step 'Translating shaders to SPIR-V' python build_all.py
 )

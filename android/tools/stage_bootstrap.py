@@ -131,8 +131,13 @@ def native_libs(roots, native, python, patchelf):
 
 def add_sources(tools):
     importer = ROOT / 'android/app/src/main/cpp/import/gr_import.c'
-    expected, = re.findall(r'^#define EXPECTED_ELF_SHA256_HEX "([a-f0-9]{64})"$', importer.read_text(), re.MULTILINE)
-    (tools / 'elf.sha256').write_text(expected + '\n')
+    source = importer.read_text()
+    versions = dict(re.findall(r'^#define EXPECTED_ELF_SHA256_HEX_(\w+) "([a-f0-9]{64})"$', source, re.MULTILINE))
+    titles = dict(re.findall(r'^#define EXPECTED_VERSION_TEXT_(\w+) "([^"]+)"$', source, re.MULTILINE))
+    if not versions or set(versions) != set(titles):
+        raise ValueError('gr_import.c does not declare per-version ELF identities')
+    (tools / 'elf.sha256').write_text(
+        ''.join(f'{sha} {title} {titles[title]}\n' for title, sha in versions.items()))
     for dirname in ('recomp', 'shadertool'):
         dest = tools / dirname
         dest.mkdir()

@@ -99,10 +99,15 @@ def dump_spec():
     tree = ast.parse((ROOT / PC_BUILDER).read_text())
     statement, = [s for s in tree.body if isinstance(s, ast.Assign)
                   and any(isinstance(t, ast.Name) and t.id == 'DUMP_FILES' for t in s.targets)]
-    files = {name: {'size': size, 'sha256': sha} for name, (size, sha) in ast.literal_eval(statement.value).items()}
-    elf, = re.findall(r'^#define EXPECTED_ELF_SHA256_HEX "([a-f0-9]{64})"$',
-                      (ROOT / IMPORTER).read_text(), re.MULTILINE)
-    return {'eboot.bin.elf': {'sha256': elf}, **files}
+    dump_files = ast.literal_eval(statement.value)
+    elf_hashes = dict(re.findall(r'^#define EXPECTED_ELF_SHA256_HEX_(\w+) "([a-f0-9]{64})"$',
+                                 (ROOT / IMPORTER).read_text(), re.MULTILINE))
+    if set(dump_files) != set(elf_hashes):
+        raise ValueError('DUMP_FILES and gr_import.c do not describe the same versions')
+    elf = next(iter(elf_hashes.values()))   # all supported versions share one eboot.bin.elf build
+    return {'eboot.bin.elf': {'sha256': elf},
+            **{title: {name: {'size': size, 'sha256': sha} for name, (size, sha) in files.items()}
+               for title, files in dump_files.items()}}
 
 
 def vita_sources():

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a guest module and shader cache from an imported PCSA00011 ELF.
+"""Build a guest module and shader cache from an imported Gravity Rush ELF.
 
 The caller owns the empty work and unpublished output directories, and may
 publish output only after exit status 0. No build products go into --tools.
@@ -46,8 +46,11 @@ def main():
             raise BuildError(f'ELF not found: {args.elf}')
         with args.elf.open('rb') as elf:
             actual = hashlib.file_digest(elf, 'sha256').hexdigest()
-        if actual != (args.tools / 'elf.sha256').read_text(encoding='ascii').strip():
-            raise BuildError('wrong game executable: import Gravity Rush PCSA00011 version 01.01')
+        supported = [line.split()[0] for line in (args.tools / 'elf.sha256').read_text(encoding='ascii').splitlines() if line.strip()]
+        if not supported:
+            raise BuildError('no supported game executables: the tool kit is missing elf.sha256')
+        if actual not in supported:
+            raise BuildError('wrong game executable: import a supported Gravity Rush version')
         for key in ('PYTHONHOME', 'PYTHONPATH', 'LIBCAPSTONE_PATH'):
             if key in os.environ and not os.environ[key]:
                 raise BuildError(f'empty toolchain path: {key}')

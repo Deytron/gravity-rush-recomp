@@ -78,29 +78,48 @@ def stamp(path):
 
 
 def verify_dump(dump, expected, archive_receipt):
+    """expected is dump_spec(): {'eboot.bin.elf': {'sha256'}, TITLE_ID: {name: {'size', 'sha256'}}, ...}.
+    dump is a flat folder (eboot.bin.elf, Gravite.psarc, args.txt); any supported title whose full file
+    set matches verifies the dump."""
     status('Checking decrypted game files…')
     try:
         archive = read_json(archive_receipt)
     except (FileNotFoundError, ValueError):
         archive = None
-    for name, spec in expected.items():
-        path = dump / name
-        if not path.is_file():
-            raise ValueError(f'Select the folder containing the decrypted {name}.')
-        before = stamp(path)
-        if 'size' in spec and before[2] != spec['size']:
-            raise ValueError(f'{name} does not match Gravity Rush PCSA00011 v01.01.')
-        record = {'path': str(path), 'stamp': before, 'sha256': spec['sha256']}
-        if name == 'Gravite.psarc' and archive == record:
+    path = dump / 'eboot.bin.elf'
+    if not path.is_file():
+        raise ValueError('Select the folder containing the decrypted eboot.bin.elf.')
+    before = stamp(path)
+    sha256 = digest(path)
+    check_cancelled()
+    if before != stamp(path):
+        raise ValueError('eboot.bin.elf changed during verification. Try again when the copy is complete.')
+    if sha256 != expected['eboot.bin.elf']['sha256']:
+        raise ValueError('eboot.bin.elf does not match any supported Gravity Rush version.')
+    # Any supported title whose complete flat file set matches verifies the dump.
+    titles = {name: spec for name, spec in expected.items() if name != 'eboot.bin.elf' and isinstance(spec, dict)}
+    for title, files in titles.items():
+        if not all((dump / name).is_file() for name in files):
             continue
-        sha256 = digest(path)
-        check_cancelled()
-        if before != stamp(path):
-            raise ValueError(f'{name} changed during verification. Try again when the copy is complete.')
-        if sha256 != spec['sha256']:
-            raise ValueError(f'{name} does not match Gravity Rush PCSA00011 v01.01.')
-        if name == 'Gravite.psarc':
-            write_json_atomic(archive_receipt, record)
+        for name, spec in files.items():
+            path = dump / name
+            before = stamp(path)
+            if 'size' in spec and before[2] != spec['size']:
+                break
+            record = {'path': str(path), 'stamp': before, 'sha256': spec['sha256']}
+            if name == 'Gravite.psarc' and archive == record:
+                continue
+            sha256 = digest(path)
+            check_cancelled()
+            if before != stamp(path):
+                raise ValueError(f'{name} changed during verification. Try again when the copy is complete.')
+            if sha256 != spec['sha256']:
+                break
+            if name == 'Gravite.psarc':
+                write_json_atomic(archive_receipt, record)
+        else:
+            return
+    raise ValueError('The dump does not match any supported Gravity Rush version.')
 
 
 def run(stage, cmd, *, cwd, env, log, capture=False, progress=None):
@@ -255,7 +274,11 @@ def import_package(args, state, payload, sdk, env, log):
         stage.mkdir()
         run('Decrypt and verify the package', [importer, pkg, license_path, stage, keys],
             cwd=work, env=env, log=log, progress=import_progress)
-        game = stage / 'ux0/app/PCSA00011'
+        apps = stage / 'ux0/app'
+        game = next((apps / title for title, spec in payload['dump'].items()
+                     if title != 'eboot.bin.elf' and isinstance(spec, dict) and (apps / title).is_dir()), None)
+        if game is None:
+            raise ValueError('The imported package did not produce a supported Gravity Rush game folder.')
         (stage / 'eboot.bin.elf').rename(game / 'eboot.bin.elf')
         candidate_receipt = work / 'verified-archive.json'
         verify_dump(game, payload['dump'], candidate_receipt)

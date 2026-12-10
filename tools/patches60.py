@@ -31,6 +31,9 @@ OUT_JSON = os.path.join(PORT_DIR, "meta", "patches_60fps.json")
 OUT_JSON_120 = os.path.join(PORT_DIR, "meta", "patches_120fps.json")
 EBOOT_ELF = os.path.normpath(os.path.join(PORT_DIR, "..", "reverse", "PCSA00011", "eboot.bin.elf"))
 
+# TODO(EU): all vaddr-keyed tables below were derived from the US PCSA00011 01.01 ELF. The EU
+# PCSF00024 01.00 ELF has a different image, so its 60 fps addresses need a separate analysis
+# (re-derive meta/timing.md against the EU dump) before these patches can apply to it.
 # Segment mapping specified for PCSA00011 eboot.bin.elf (ET_SCE_EXEC)
 EXPECTED_SEG0 = (0x1000, 0x81000000, 0x5253C8)   # (file_off, vaddr, filesz) RX
 EXPECTED_SEG1 = (0x527000, 0x81526000, 0x816F4)  # (file_off, vaddr, filesz) RW
