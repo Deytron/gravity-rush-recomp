@@ -1,4 +1,5 @@
-/* Game importer: PS Vita .pkg + license (zRIF / rif / work.bin) -> <files>/ux0/app/PCSA00011 + <files>/eboot.bin.elf.
+/* Game importer: PS Vita .pkg + license (zRIF / rif / work.bin) -> <files>/ux0/app/<TITLE_ID> + <files>/eboot.bin.elf.
+ * Supports multiple Gravity Rush package versions (see the version table in gr_import.c).
  * Pure C, streaming (the PKG is never loaded into memory). Used by the Android app (JNI, libgrimport.so) and by the
  * desktop test harness (tools/import_test.c). */
 #ifndef GR_IMPORT_H
@@ -10,6 +11,7 @@
 extern "C" {
 #endif
 
+/* Default/primary title id; the supported-version table in gr_import.c is authoritative. */
 #define GR_TITLE_ID "PCSA00011"
 #define GR_IMPORT_MARKER "import_complete.txt"   /* in <files>, written last */
 
@@ -64,7 +66,7 @@ int gr_import_run(const GrImportParams *p, char *msg, size_t msg_cap);
 /* helpers shared with the harness */
 int gr_import_is_complete(const char *dest_root);            /* marker + eboot.bin.elf + Gravite.psarc present */
 int gr_import_delete_game(const char *dest_root);            /* removes game data + elf + marker (keeps saves) */
-const char *gr_import_expected_sha256_hex(void);
+const char *gr_import_expected_sha256_hex(const char *title);   /* expected eboot.bin.elf sha256 for a title id, or NULL */
 
 #ifdef __cplusplus
 }
