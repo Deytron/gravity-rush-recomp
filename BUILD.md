@@ -1,6 +1,6 @@
 # Build guide
 
-Use an owned *Gravity Rush* PCSA00011 01.01 dump. The executable is the decrypted `eboot.bin.elf`, not the encrypted Vita `eboot.bin`. Keep input paths, signing material, intermediate outputs, and APKs private. See [PROGRESS.md](PROGRESS.md) for what has been tested.
+Use an owned *Gravity Rush* dump: PCSA00011 01.01 (US) or PCSF00024 01.00 (EU). The executable is the decrypted `eboot.bin.elf`, not the encrypted Vita `eboot.bin`. Keep input paths, signing material, intermediate outputs, and APKs private. See [PROGRESS.md](PROGRESS.md) for what has been tested.
 
 ## Choose a target
 
@@ -51,7 +51,7 @@ Do not use `android/package_apk.sh` to verify FPS variants. Its fallback can cop
 
 ## Offline Android bootstrap
 
-Build the APK on a Linux host without a game dump, private importer header, analysis sidecars, or generated shaders. The bootstrap imports your PCSA00011 01.01 dump and builds the game on the phone. It ships no Vita keys. Choose either a decrypted ZIP or a PKG and matching license.
+Build the APK on a Linux host without a game dump, private importer header, analysis sidecars, or generated shaders. The bootstrap imports your PCSA00011 01.01 (US) or PCSF00024 01.00 (EU) dump and builds the game on the phone. It ships no Vita keys. Choose either a decrypted ZIP or a PKG and matching license.
 
 `gravity-rush-bootstrap-arm64.apk` is the only Android APK for GitHub Releases. Both import methods and both frame rates use that same APK. The standard APK is for private development only.
 
@@ -106,7 +106,7 @@ Copy the ZIP to the phone and choose **Choose decrypted dump ZIP**. The launcher
 
 ### Import a PKG and license
 
-Copy your PCSA00011 01.01 `.pkg` and its matching `work.bin` or `.rif` to the phone. Choose **Import PKG + license** and select both files. You can paste a zRIF instead of selecting a license file.
+Copy your PCSA00011 01.01 (US) or PCSF00024 01.00 (EU) `.pkg` and its matching `work.bin` or `.rif` to the phone. Choose **Import PKG + license** and select both files. You can paste a zRIF instead of selecting a license file.
 
 For the first import, connect to the internet and tap **Download Vita3K sources and import**. No `.grkeys` file is required. The app tries the current Vita3K sources first and uses a tested, checksum-verified revision if that fails. It does not install Vita3K, upload your game or license, or keep the source files.
 
@@ -228,7 +228,7 @@ minimum macOS version of its bundled tools. Install Apple’s Command Line
 Tools (`xcode-select --install`), open the macOS DMG, and drag **Gravity Rush**
 to **Applications**. Homebrew is needed to build the DMG, not to use it.
 
-- **Import a PKG:** Choose your owned PCSA00011 v01.01 PKG and its 512-byte
+- **Import a PKG:** Choose your owned PCSA00011 v01.01 (US) or PCSF00024 v01.00 (EU) PKG and its 512-byte
   `work.bin` or RIF license. Choose **Download Vita3K sources and import**.
   The app fetches only the checksum-pinned source files used by Android’s
   tested fallback and decrypts on your Mac. It does not install Vita3K or
@@ -321,7 +321,8 @@ cmake --build build --target grport
 ```
 
 `--app` points to the decrypted app directory containing `Gravite.psarc` and
-the original `args.txt`. CMake copies `SDL2.dll` next to the executable. The
+the original `args.txt` (`ux0/app/PCSA00011` for the US dump, `ux0/app/PCSF00024` for the EU dump).
+CMake copies `SDL2.dll` next to the executable. The
 default shader directory is the checkout's `shadertool/out/`; override it with
 `GR_SHADER_DIR` if needed. A successful build with the empty function-table
 stub does not mean the game can launch.

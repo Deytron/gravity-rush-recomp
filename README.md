@@ -64,7 +64,7 @@ See the [Android bootstrap changelog](CHANGELOG.md) for release summaries.
 
 ## Game inputs and distribution
 
-Use your own legally obtained copy of *Gravity Rush*, PCSA00011 version 01.01. This repository does not ship the game dump, license, private key header, recompiled game code, or translated game shaders.
+Use your own legally obtained copy of *Gravity Rush*: PCSA00011 version 01.01 (US) or PCSF00024 version 01.00 (EU). This repository does not ship the game dump, license, private key header, recompiled game code, or translated game shaders.
 
 The only APK intended for [GitHub Releases](https://github.com/notquite28/gravity-rush-recomp/releases) is `gravity-rush-bootstrap-arm64.apk`. It includes both 30 and 60 fps modes, but no game files, Vita keys, or prebuilt game output. The standard build is for private development and is never a release download.
 
@@ -80,7 +80,7 @@ This is an unofficial fan project. PlayStation, PS Vita, and Gravity Rush belong
 
 ## Quick start
 
-You need your own copy of *Gravity Rush*, PCSA00011 version 01.01. Both
+You need your own copy of *Gravity Rush*, PCSA00011 version 01.01 (US) or PCSF00024 version 01.00 (EU). Both
 options below use the same [Android bootstrap APK](https://github.com/notquite28/gravity-rush-recomp/releases/tag/bootstrap-v0.3.9).
 Install `gravity-rush-bootstrap-arm64.apk` on the phone. If you're updating,
 install it over the existing app. Don't uninstall or clear its data.

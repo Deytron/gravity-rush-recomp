@@ -228,9 +228,9 @@ private final class Launcher: NSObject, NSApplicationDelegate {
         let instructions = NSTextField(wrappingLabelWithString:
             "Play builds the game locally on first launch and reuses the build when possible.")
         let folderHelp = NSTextField(wrappingLabelWithString:
-            "Choose your decrypted PCSA00011 01.01 folder containing Gravite.psarc, args.txt, and eboot.bin.elf.")
+            "Choose your decrypted Gravity Rush folder (PCSA00011 01.01 or PCSF00024 01.00) containing Gravite.psarc, args.txt, and eboot.bin.elf.")
         let packageHelp = NSTextField(wrappingLabelWithString:
-            "Choose your PCSA00011 .pkg and matching work.bin or 512-byte .rif. Import may download public Vita3K sources for local decryption. Your package and license aren’t uploaded.")
+            "Choose your Gravity Rush .pkg (PCSA00011 01.01 or PCSF00024 01.00) and matching work.bin or 512-byte .rif. Import may download public Vita3K sources for local decryption. Your package and license aren’t uploaded.")
         for label in [instructions, folderHelp, packageHelp] { label.textColor = .secondaryLabelColor }
         for label in [folderLabel, packageLabel, licenseLabel] { label.lineBreakMode = .byTruncatingMiddle }
         statusLabel.maximumNumberOfLines = 3
