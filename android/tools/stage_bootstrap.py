@@ -24,6 +24,7 @@ from bootstrap_cache_keys import HOST_CONTRACT, RECIPES, cache_keys
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+REPOSITORY = 'https://packages.termux.dev/apt/termux-main/'
 INDEX_URLS = [
     REPOSITORY + 'dists/stable/main/binary-aarch64/Packages',
     REPOSITORY + 'dists/stable/main/binary-all/Packages',
