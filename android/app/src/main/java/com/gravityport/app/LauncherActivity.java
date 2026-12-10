@@ -490,7 +490,7 @@ public class LauncherActivity extends Activity {
         } else {
             LinearLayout summary = card(body);
             summary.addView(section("Your setup"));
-            hint(summary, "Game: Gravity Rush · PCSA00011 01.01");
+            hint(summary, "Game: Gravity Rush · " + importedGameLabel());
             hint(summary, String.format(Locale.US, "Graphics: %d fps · %.2fx resolution", selectedFrameRate(), prefs.getFloat(P_SCALE, 2.0f)));
             String touch = prefs.getString(P_TOUCH, "auto");
             hint(summary, "Touch controls: " + ("on".equals(touch) ? "always visible" : "off".equals(touch) ? "hidden" : "automatic"));
@@ -1147,8 +1147,8 @@ public class LauncherActivity extends Activity {
         sv.addView(col, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         col.addView(label("Import a game package", 26, fg));
         TextView sub = label(BuildConfig.GR_BOOTSTRAP
-                ? "You need your own Gravity Rush PKG and its matching license. Only PCSA00011 version 01.01 is supported."
-                : "Use your own Gravity Rush PKG and matching license. Only PCSA00011 version 01.01 is supported.", 13, dim);
+                ? "You need your own Gravity Rush PKG and its matching license. Supported versions: " + DecryptedDump.supportedVersions() + "."
+                : "Use your own Gravity Rush PKG and matching license. Supported versions: " + DecryptedDump.supportedVersions() + ".", 13, dim);
         sub.setPadding(0, 0, 0, dp(12));
         col.addView(sub);
         col.addView(section("1. Game package"));
@@ -1235,7 +1235,7 @@ public class LauncherActivity extends Activity {
             col.addView(back);
         }
         TextView note = label("Needs about 4 GB of free space while importing (about 1.6 GB remain afterwards). Importing takes a few minutes; "
-                + "keep the app open and the screen on. Only Gravity Rush (PCSA00011, version 01.01) is supported.", 12, dim);
+                + "keep the app open and the screen on. Supported versions: " + DecryptedDump.supportedVersions() + ".", 12, dim);
         note.setPadding(0, dp(16), 0, 0);
         col.addView(note);
         addUpdateButton(col);
@@ -1757,6 +1757,20 @@ public class LauncherActivity extends Activity {
                 ? DecryptedDump.isInstalled(new File(filesDir).toPath()) : GameImporter.isComplete(filesDir);
     }
 
+    /** Label of the installed game (e.g. "PCSF00024 01.00") from the importer marker, or the supported list. */
+    private String importedGameLabel() {
+        try {
+            String marker = new java.io.File(filesDir, "import_complete.txt").exists()
+                    ? new String(java.nio.file.Files.readAllBytes(new java.io.File(filesDir, "import_complete.txt").toPath()),
+                                  java.nio.charset.StandardCharsets.US_ASCII) : "";
+            java.util.regex.Matcher title = java.util.regex.Pattern.compile("(?m)^title=(\\w+)\\s*$").matcher(marker);
+            java.util.regex.Matcher version = java.util.regex.Pattern.compile("(?m)^version=(\\S+)\\s*$").matcher(marker);
+            if (title.find() && version.find()) return title.group(1) + " " + version.group(1);
+        } catch (IOException ignored) {
+        }
+        return DecryptedDump.supportedVersions();
+    }
+
     private void buildDumpImportUi() {
         zrifField = null;
         setupActive = !prefs.getBoolean(P_SETUP_COMPLETE, false);
@@ -1777,7 +1791,7 @@ public class LauncherActivity extends Activity {
         hero.addView(icon, iconSize);
         hero.addView(label("Set up Gravity Rush", 28, Color.WHITE));
         col.addView(hero);
-        hint(col, "Bring your own copy: PCSA00011 version 01.01. We'll help you import it and choose your settings.");
+        hint(col, "Bring your own copy of a supported version (" + DecryptedDump.supportedVersions() + "). We'll help you import it and choose your settings.");
         LinearLayout dump = card(col);
         dump.addView(section("I have a decrypted ZIP"));
         hint(dump, "Contains eboot.bin.elf, Gravite.psarc, and args.txt. No license or Vita keys needed.");
@@ -1803,13 +1817,9 @@ public class LauncherActivity extends Activity {
         new Thread(() -> {
             String error = null;
             boolean installed = false;
-            try (java.io.InputStream hash = getAssets().open("elf.sha256");
-                 java.io.InputStream dump = getContentResolver().openInputStream(uri)) {
+            try (java.io.InputStream dump = getContentResolver().openInputStream(uri)) {
                 if (dump == null) throw new IOException("The file provider could not open the dump.");
-                byte[] bytes = new byte[65];
-                new java.io.DataInputStream(hash).readFully(bytes);
-                String expected = new String(bytes, java.nio.charset.StandardCharsets.US_ASCII).trim();
-                DecryptedDump.install(dump, new File(filesDir).toPath(), expected, () -> cancelFlag,
+                DecryptedDump.install(dump, new File(filesDir).toPath(), () -> cancelFlag,
                         message -> runOnUiThread(() -> {
                             if (!cancelFlag && !isDestroyed() && !isFinishing()) progressText.setText(message);
                         }));

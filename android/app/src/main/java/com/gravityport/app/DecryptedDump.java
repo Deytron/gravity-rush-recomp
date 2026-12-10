@@ -26,11 +26,55 @@ final class DecryptedDump {
     static final String PACKAGE_STAGE_PREFIX = "pkg-import-";
     static final String ELF = "eboot.bin.elf";
     private static final String ARCHIVE = "Gravite.psarc";
-    private static final String ARCHIVE_SHA256 = "0aa2d2cfa44853a10553b2bf47bd3e43f1685de480adf3fa4eb8299d9bda0bcf";
-    private static final long ARCHIVE_SIZE = 1478434880L;
     private static final String ARGS = "args.txt";
-    private static final String ARGS_SHA256 = "339bfd40348ea38ec0c0d3450b6f37dbd260b2251c28024162485ea2677d1fa2";
-    private static final long ARGS_SIZE = 12;
+
+    /** One supported decrypted dump (or imported package) version. */
+    static final class Version {
+        final String title;        /* PS Vita TITLE_ID, e.g. PCSA00011 */
+        final String label;        /* user-facing name, e.g. "PCSF00024 01.00" */
+        final String elfSha256;    /* expected eboot.bin.elf sha256 */
+        final String archiveSha256, argsSha256;
+        final long archiveSize, argsSize;
+
+        Version(String title, String label, String elfSha256, String archiveSha256, long archiveSize,
+                String argsSha256, long argsSize) {
+            this.title = title;
+            this.label = label;
+            this.elfSha256 = elfSha256;
+            this.archiveSha256 = archiveSha256;
+            this.archiveSize = archiveSize;
+            this.argsSha256 = argsSha256;
+            this.argsSize = argsSize;
+        }
+    }
+
+    /** Supported versions; US first. */
+    private static final Version[] VERSIONS = {
+        new Version("PCSA00011", "PCSA00011 01.01",
+                "e73b0aaa69ac389c2c51811e2d447812b38bc36d3e406f388f6fcb636aada325",
+                "0aa2d2cfa44853a10553b2bf47bd3e43f1685de480adf3fa4eb8299d9bda0bcf", 1478434880L,
+                "339bfd40348ea38ec0c0d3450b6f37dbd260b2251c28024162485ea2677d1fa2", 12),
+        new Version("PCSF00024", "PCSF00024 01.00",
+                "e73b0aaa69ac389c2c51811e2d447812b38bc36d3e406f388f6fcb636aada325",
+                "e65cb9bac917e6254fbff9a786664e4555c9f4b40049ee8c251c686a2acba498", 1478770752L,
+                "4800356d1407e1f72f6a7cfafc133ffa8f2926664c7065576bb9f9e299227df1", 12),
+    };
+
+    /** Accepted eboot.bin.elf sha256 values (one per supported version). */
+    static Set<String> elfSha256s() {
+        Set<String> out = new HashSet<>();
+        for (Version version : VERSIONS) out.add(version.elfSha256);
+        return out;
+    }
+
+    static String supportedVersions() {
+        StringBuilder out = new StringBuilder();
+        for (Version v : VERSIONS) {
+            if (out.length() > 0) out.append(", ");
+            out.append(v.label);
+        }
+        return out.toString();
+    }
 
     static boolean isInstalled(Path root) {
         Path dir = root.resolve(DIRECTORY);
@@ -38,7 +82,7 @@ final class DecryptedDump {
                 Files.isRegularFile(dir.resolve(ARGS));
     }
 
-    static synchronized void install(InputStream input, Path root, String elfSha256,
+    static synchronized void install(InputStream input, Path root,
                                      BooleanSupplier cancelled, Consumer<String> progress) throws IOException {
         Path dest = root.resolve(DIRECTORY);
         if (isInstalled(root)) throw new IOException("Delete the current dump before importing another one.");
@@ -58,7 +102,7 @@ final class DecryptedDump {
                         name.matches("sysdata/(icon|icon_autosave|icon_empty|screenshot_overlay)\\.png"))) {
                     throw new IOException("Unexpected ZIP entry. Put eboot.bin.elf, Gravite.psarc, and args.txt at the ZIP root.");
                 }
-                long limit = name.equals(ARCHIVE) ? ARCHIVE_SIZE : name.equals(ARGS) ? ARGS_SIZE : 8L * 1024 * 1024;
+                long limit = name.equals(ARCHIVE) ? maxArchiveSize() : name.equals(ARGS) ? maxArgsSize() : 8L * 1024 * 1024;
                 if (entry.getSize() > limit) throw new IOException(name + " is too large.");
                 Path target = staging.resolve(name);
                 Files.createDirectories(target.getParent());
@@ -73,7 +117,7 @@ final class DecryptedDump {
                         digest.update(buffer, 0, n);
                         out.write(buffer, 0, n);
                         if (name.equals(ARCHIVE)) {
-                            int percent = (int) (size * 100 / ARCHIVE_SIZE);
+                            int percent = (int) (size * 100 / maxArchiveSize());
                             if (percent != lastPercent) {
                                 lastPercent = percent;
                                 progress.accept("Copying Gravite.psarc… " + percent + "%");
@@ -81,10 +125,12 @@ final class DecryptedDump {
                         }
                     }
                 }
-                String expected = name.equals(ELF) ? elfSha256 : name.equals(ARCHIVE) ? ARCHIVE_SHA256 :
-                        name.equals(ARGS) ? ARGS_SHA256 : null;
-                if (expected != null && !expected.equals(hex(digest.digest()))) {
-                    throw new IOException(name + " does not match the supported decrypted PCSA00011 01.01 dump.");
+                if (name.equals(ELF)) {
+                    if (!elfSha256s().contains(hex(digest.digest()))) {
+                        throw new IOException("eboot.bin.elf does not match any supported decrypted Gravity Rush dump.");
+                    }
+                } else if (!matchesAnyVersion(name, hex(digest.digest()))) {
+                    throw new IOException(name + " does not match any supported decrypted Gravity Rush dump.");
                 }
             }
             if (!seen.contains(ELF) || !seen.contains(ARCHIVE) || !seen.contains(ARGS)) {
@@ -110,16 +156,59 @@ final class DecryptedDump {
 
     static synchronized void publishPackage(Path root, Path staging, BooleanSupplier cancelled,
                                             Consumer<String> progress) throws IOException {
-        Path app = staging.resolve("ux0/app/PCSA00011");
+        Path app = publishedApp(staging);
+        if (app == null) {
+            throw new IOException("The imported package did not produce a supported Gravity Rush game folder.");
+        }
         Path dest = root.resolve(DIRECTORY);
         if (isInstalled(root)) throw new IOException("Delete the current dump before importing another one.");
+        Version version = versionFor(app);
         progress.accept("Verifying the extracted game…");
-        verifyFile(app.resolve(ARCHIVE), ARCHIVE_SIZE, ARCHIVE_SHA256, cancelled);
-        verifyFile(app.resolve(ARGS), ARGS_SIZE, ARGS_SHA256, cancelled);
+        verifyFile(app.resolve(ARCHIVE), version.archiveSize, version.archiveSha256, cancelled);
+        verifyFile(app.resolve(ARGS), version.argsSize, version.argsSha256, cancelled);
         Files.move(staging.resolve(ELF), app.resolve(ELF));
         checkCancelled(cancelled);
         remove(dest);
         Files.move(app, dest, StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    /** The ux0/app/<TITLE_ID> folder the importer created, or null when none matches a supported version. */
+    private static Path publishedApp(Path staging) throws IOException {
+        Path apps = staging.resolve("ux0/app");
+        if (!Files.isDirectory(apps)) return null;
+        for (Version version : VERSIONS) {
+            Path app = apps.resolve(version.title);
+            if (Files.isDirectory(app)) return app;
+        }
+        return null;
+    }
+
+    private static Version versionFor(Path app) throws IOException {
+        for (Version version : VERSIONS) {
+            if (app.getFileName().toString().equals(version.title)) return version;
+        }
+        throw new IOException("Unexpected game folder: " + app.getFileName());
+    }
+
+    private static long maxArchiveSize() {
+        long max = 0;
+        for (Version version : VERSIONS) max = Math.max(max, version.archiveSize);
+        return max;
+    }
+
+    private static long maxArgsSize() {
+        long max = 0;
+        for (Version version : VERSIONS) max = Math.max(max, version.argsSize);
+        return max;
+    }
+
+    /** True when (size, hash) matches any supported version's copy of the named file. */
+    private static boolean matchesAnyVersion(String name, String hash) {
+        for (Version version : VERSIONS) {
+            if (name.equals(ARCHIVE) && version.archiveSha256.equals(hash)) return true;
+            if (name.equals(ARGS) && version.argsSha256.equals(hash)) return true;
+        }
+        return false;
     }
 
     private static void verifyFile(Path path, long size, String hash, BooleanSupplier cancelled) throws IOException {
@@ -134,7 +223,7 @@ final class DecryptedDump {
             }
             if (hash.equals(hex(digest.digest()))) return;
         }
-        throw new IOException(path.getFileName() + " does not match the supported decrypted PCSA00011 01.01 dump.");
+        throw new IOException(path.getFileName() + " does not match any supported decrypted Gravity Rush dump.");
     }
 
     private static void checkCancelled(BooleanSupplier cancelled) {
