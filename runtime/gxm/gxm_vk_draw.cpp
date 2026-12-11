@@ -1349,7 +1349,15 @@ static int vk_draw_impl(Ctx &c, uint32_t prim, uint32_t idxfmt, uint32_t index_d
     Program *vprog = vp->prog, *fprog = fp->prog;
     const bool fp_on = c.fp_enable;
     { static const uint64_t skip_vs = getenv("GXM_SKIP_VS") ? strtoull(getenv("GXM_SKIP_VS"), nullptr, 16) : 0; if (skip_vs && vprog->hash == skip_vs) return GXM_OK; }   /* debug: drop every draw of this vertex program */
-    if (!vprog->module || (fp_on && !fprog->module)) { TRACE("draw: SKIP missing module vs=%016llx fs=%016llx", (unsigned long long)vprog->hash, (unsigned long long)fprog->hash); if (g_skip_missing) return GXM_OK; }
+    if (!vprog->module || (fp_on && !fprog->module)) {
+        /* missing shader: TRACE-only is invisible in the share log; warn once per program pair (draws are skipped by default) */
+        static std::unordered_set<uint64_t> s_warned_skip;
+        uint64_t wk = vprog->hash ^ (fp_on ? fprog->hash : 0);
+        if (g_skip_missing && s_warned_skip.insert(wk).second)
+            GXM_LOGW("SKIP missing shader module vs=%016llx fs=%016llx (GXM_SKIP_MISSING)", (unsigned long long)vprog->hash, (unsigned long long)fprog->hash);
+        TRACE("draw: SKIP missing module vs=%016llx fs=%016llx", (unsigned long long)vprog->hash, (unsigned long long)fprog->hash);
+        if (g_skip_missing) return GXM_OK;
+    }
     if (!vprog->module || (fp_on && !fprog->module)) return GXM_OK;
     if (!index_data) return GXM_ERR_INVALID_POINTER;
     const bool fetch = fp_on && fprog->fb_fetch;

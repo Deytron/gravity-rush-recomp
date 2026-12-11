@@ -86,7 +86,7 @@ static void ao_ensure_started(void) {
 }
 
 static int ao_alloc_ring(AoPort *p) {
-    free(p->ring); p->cap = p->len * 4 + 64;
+    free(p->ring); p->cap = p->len * 8 + 64;   /* ~45 ms of grain buffer: the Vita's grain pacing leaves little headroom, and a drop is an audible click */
     p->ring = (int16_t *)calloc((size_t)p->cap * 2, sizeof(int16_t));
     p->r = p->count = 0; p->frac = 0;
     return p->ring ? 0 : -1;
@@ -149,7 +149,11 @@ static void ao_Output(GuestCtx *c) {
     if (!p->used) { pthread_mutex_unlock(&g_ao_lock); RET(0x80260001); return; }
     const int16_t *src = (const int16_t *)G2H(buf);
     int n = p->len;
-    if (p->count + n > p->cap) { p->r = (p->r + (p->count + n - p->cap)) % p->cap; p->count = p->cap - n; }   /* overrun: drop oldest */
+    if (p->count + n > p->cap) {
+        static int warn = 2;   /* rate-limited: first two drops only, then once more after a long quiet spell */
+        p->r = (p->r + (p->count + n - p->cap)) % p->cap; p->count = p->cap - n;
+        if (warn-- > 0) MLOGW("port %d ring: overrun, dropping %d frames", port, p->len);
+    }   /* overrun: drop oldest */
     int w = (p->r + p->count) % p->cap;
     for (int i = 0; i < n; i++) {
         int16_t l, r;

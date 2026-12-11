@@ -1670,7 +1670,16 @@ static int audio_start_stream() {
         return -1;
     }
     int32_t burst = AAudioStream_getFramesPerBurst(s);
-    AAudioStream_setBufferSizeInFrames(s, burst * 2);
+    /* A burst-sized buffer leaves almost no headroom: any callback delay (game-thread stall, shader
+     * compile) becomes an xrun crackle. Ask for a 4x-burst floor (the mixer's grain budget is ~22 ms);
+     * GR_AUDIO_BUZZ overrides it for testing. setBufferSizeInFrames clamps, so this is a request. */
+    int32_t want_buf = burst * 4;
+    { const char *e = getenv("GR_AUDIO_BUZZ"); if (e && atoi(e) > 0) want_buf = atoi(e); }
+    AAudioStream_setBufferSizeInFrames(s, want_buf);
+    int32_t buf_now = AAudioStream_getBufferSizeInFrames(s);
+    gr_log(GR_LOG_INFO, "AAudio buffer: requested %d frames, stream accepted %d frames (%.1f ms), capacity %d",
+           want_buf, buf_now, 1000.0 * buf_now / (double)(AAudioStream_getSampleRate(s) > 0 ? AAudioStream_getSampleRate(s) : g_arate),
+           AAudioStream_getBufferCapacityInFrames(s));
     r = AAudioStream_requestStart(s);
     if (r != AAUDIO_OK) {
         gr_log(GR_LOG_ERROR, "AAudio requestStart failed: %s", AAudio_convertResultToText(r));
@@ -1680,6 +1689,7 @@ static int audio_start_stream() {
     g_astream = s;
     gr_log(GR_LOG_INFO, "AAudio stream: %d Hz, %d ch, burst %d frames, perf mode %d", AAudioStream_getSampleRate(s),
            AAudioStream_getChannelCount(s), burst, AAudioStream_getPerformanceMode(s));
+    gr_log(GR_LOG_INFO, "AAudio xruns after start: %d", AAudioStream_getXRunCount(s));
     return 0;
 }
 

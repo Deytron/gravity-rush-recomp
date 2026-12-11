@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Audio crackle: the AAudio buffer request was the stream minimum (`burst * 2`), so any callback stall became an xrun. The stream now asks for a 4x-burst floor (`GR_AUDIO_BUZZ` overrides), each port's ring buffer is roughly doubled (~45 ms) so a pacing stall drops samples less often, and ring overruns plus the accepted buffer size and xrun count are logged for diagnosis.
+- The share log now records the first skip for every missing-shader program pair (`SKIP missing shader module`), so a driver that fails to compile a shader stops hiding the cause behind `GXM_SKIP_MISSING`.
 - gheap OOM warnings are diagnosed: the 5 missing `sceClibMspace*` imports are implemented (both `mspace_*` NID prefixes registered), per-heap OOM diagnostics rate-limit the log, and `MspaceMallocStats`/`IsHeapEmpty`/`MallocUsableSize` are wired. Allocator strategy deferred until device logs show the failure mode.
 - Green artifacts: `GXM_SENTINEL=1` clears every non-continued color pass to magenta so fb-fetch never-written regions are visible; `GXM_FBFETCH=A|B` selects the path at runtime; the path is logged at init.
 - Dialogue flash: rate-limited `ring: overrun` / `ring: all slots in flight` logs, plus a 512-entry draw ring (`GXM_DRAWLOG=1`). Leading hypothesis: the 0.35 s captured-frame UI hold (`g_cap_t`).
