@@ -416,60 +416,60 @@ def main():
         "all_mov_pc_nonret_sample": all_mov_pc_nonret[:20],
     }
 
-    # If Ghidra outputs exist, produce final functions.json & jumptables.json
-    if has_ghidra:
-        # Finalize functions.json: exact schema [{"addr", "thumb", "size", "name"}] sorted
-        final_funcs = []
-        # Also ensure all 495 import stubs have exact resolved name from imports.json
-        for i, fn in enumerate(sorted(gh_funcs, key=lambda x: x["addr"])):
-            ea = fn["addr"] & ~1
-            nm = fn["name"]
-            if ea in stub_map and stub_map[ea]["name"]:
-                # Prefer clean DB name
-                nm = stub_map[ea]["name"]
-            sz = fn["size"]
-            if sz <= 0:
-                sz = 16 if ea in stub_map else max(2, fn.get("span", 2))
-            final_funcs.append({
-                "addr": ea,
-                "thumb": bool(fn["thumb"]),
-                "size": int(sz),
-                "name": nm,
-            })
+    # Produce final functions.json & jumptables.json (Ghidra exports when present;
+    # otherwise the exidx + Capstone fallback functions/tables from the scan above).
+    # Finalize functions.json: exact schema [{"addr", "thumb", "size", "name"}] sorted
+    final_funcs = []
+    # Also ensure all import stubs have exact resolved name from imports.json
+    for i, fn in enumerate(sorted(gh_funcs, key=lambda x: x["addr"])):
+        ea = fn["addr"] & ~1
+        nm = fn["name"]
+        if ea in stub_map and stub_map[ea]["name"]:
+            # Prefer clean DB name
+            nm = stub_map[ea]["name"]
+        sz = fn["size"]
+        if sz <= 0:
+            sz = 16 if ea in stub_map else max(2, fn.get("span", 2))
+        final_funcs.append({
+            "addr": ea,
+            "thumb": bool(fn["thumb"]),
+            "size": int(sz),
+            "name": nm,
+        })
 
-        with open(os.path.join(META_DIR, "functions.json"), "w", encoding="utf-8") as f:
-            json.dump(final_funcs, f, indent=2)
+    with open(os.path.join(META_DIR, "functions.json"), "w", encoding="utf-8") as f:
+        json.dump(final_funcs, f, indent=2)
 
-        # Merge Ghidra jump tables + any extra Capstone-resolved tables
-        merged_tables = {}
-        for t in gh_jt["tables"]:
-            merged_tables[t["insn_addr"]] = {
-                "insn_addr": int(t["insn_addr"]),
-                "kind": t["kind"],
-                "targets": sorted(set(int(x) for x in t["targets"])),
-            }
-        for ia, t in cap_found_tables.items():
-            if ia not in merged_tables:
-                merged_tables[ia] = t
-
-        merged_unresolved = sorted(
-            (gh_unresolved_set | cap_unresolved) - set(merged_tables.keys())
-        )
-
-        final_jt = {
-            "tables": [merged_tables[k] for k in sorted(merged_tables.keys())],
-            "unresolved": merged_unresolved,
+    # Merge Ghidra jump tables + any extra Capstone-resolved tables
+    merged_tables = {}
+    for t in gh_jt["tables"]:
+        merged_tables[t["insn_addr"]] = {
+            "insn_addr": int(t["insn_addr"]),
+            "kind": t["kind"],
+            "targets": sorted(set(int(x) for x in t["targets"])),
         }
-        with open(os.path.join(META_DIR, "jumptables.json"), "w", encoding="utf-8") as f:
-            json.dump(final_jt, f, indent=2)
+    for ia, t in cap_found_tables.items():
+        if ia not in merged_tables:
+            merged_tables[ia] = t
 
-        stats["final_func_count"] = len(final_funcs)
-        stats["final_thumb_count"] = sum(1 for x in final_funcs if x["thumb"])
-        stats["final_arm_count"] = sum(1 for x in final_funcs if not x["thumb"])
-        stats["final_jt_count"] = len(final_jt["tables"])
-        stats["final_jt_kinds"] = dict(Counter(t["kind"] for t in final_jt["tables"]))
-        stats["final_jt_unresolved_count"] = len(merged_unresolved)
-        stats["ghidra_indirect_bx_count"] = len(gh_jt.get("indirect_bx_jumps", []))
+    merged_unresolved = sorted(
+        (gh_unresolved_set | cap_unresolved) - set(merged_tables.keys())
+    )
+
+    final_jt = {
+        "tables": [merged_tables[k] for k in sorted(merged_tables.keys())],
+        "unresolved": merged_unresolved,
+    }
+    with open(os.path.join(META_DIR, "jumptables.json"), "w", encoding="utf-8") as f:
+        json.dump(final_jt, f, indent=2)
+
+    stats["final_func_count"] = len(final_funcs)
+    stats["final_thumb_count"] = sum(1 for x in final_funcs if x["thumb"])
+    stats["final_arm_count"] = sum(1 for x in final_funcs if not x["thumb"])
+    stats["final_jt_count"] = len(final_jt["tables"])
+    stats["final_jt_kinds"] = dict(Counter(t["kind"] for t in final_jt["tables"]))
+    stats["final_jt_unresolved_count"] = len(merged_unresolved)
+    stats["ghidra_indirect_bx_count"] = len(gh_jt.get("indirect_bx_jumps", []))
 
     with open(os.path.join(META_DIR, "analysis_stats.json"), "w", encoding="utf-8") as f:
         json.dump(stats, f, indent=2)
