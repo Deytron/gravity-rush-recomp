@@ -14,6 +14,49 @@
 
 ---
 
+## Quick start
+
+You need an ARM64 phone with Android 10 or newer and Vulkan 1.1, plus a dump
+from your own PS Vita copy of *Gravity Rush*, PCSA00011 version 01.01.
+[The APK does not include the game.](#game-inputs-and-distribution)
+
+### Phone only: build on the device
+
+1. Open the [latest release](https://github.com/notquite28/gravity-rush-recomp/releases/latest)
+   and download `gravity-rush-bootstrap-arm64.apk` from **Assets**. If the
+   latest release is for another platform, choose the newest **Android bootstrap**
+   from the [releases list](https://github.com/notquite28/gravity-rush-recomp/releases).
+   Install over the existing bootstrap to keep your saves and data.
+2. Open the app. If asked to import game files, choose **Decrypted game ZIP**
+   for a [decrypted dump](BUILD.md#import-a-decrypted-zip-no-keys). If you have a
+   `.pkg` and its matching `work.bin` or `.rif`, choose **PKG + license** and
+   follow the [PKG import guide](BUILD.md#import-a-pkg-and-license).
+3. If **Prepare game** appears, tap **Build on this device** and leave the
+   launcher open. This runs offline and can take several minutes. Already have
+   a compatible compiled ZIP? Import it here to skip the build. An in-place
+   update can retain both the game files and a compatible compiled build, so
+   you may see neither prompt.
+4. Tap **Play**. Start with **30 fps** and **System driver**. Internal resolution
+   defaults to **2×**. To use **1×**, open **Graphics → Internal resolution** in
+   the launcher settings. If you're on **Ready to play**, launch the game first,
+   then press Back or tap the in-game cog and choose **Launcher settings**.
+   Saves and custom drivers are optional.
+
+Want to compile on a computer instead? See [PC and phone setup](#pc-and-phone-build-on-pc-then-import).
+If the game crashes, runs slowly, or shows a black screen, see
+[Android troubleshooting](#android-troubleshooting).
+
+### Tested Android GPUs
+
+Most Android testing has been on **Qualcomm Adreno**, including the Galaxy
+S25+ and Retroid Pocket 6. On one **Google Pixel 7 with a Mali-G710**,
+**MaliSX2 0.7.0** worked at 60 fps and 2× resolution, with a median of
+59.9 presented fps over an 11-minute capture. The Pixel's System driver hit
+device loss in a separate run; PanVK 26.3.1 showed a black screen.
+See [how to try MaliSX2 on the Pixel 7](BUILD.md#try-malisx2-on-pixel-7) and
+[the full test results](PROGRESS.md#pixel-7-mali-driver-comparison).
+This is one Mali device, not a compatibility claim for other Mali GPUs.
+
 ## What is this?
 
 *Gravity Rush* (2012) is a PlayStation Vita game where you play Kat, who can shift gravity and fall in any direction.
@@ -28,7 +71,7 @@ save APIs. It does not emulate the Vita CPU while you play.
 | Frame rate | 30 fps target | Android bootstrap: **30 or 60 fps**. Experimental 120 fps patches are not shipped in the public APK. |
 | Screen | 960×544, 16:9 | Higher resolution, **widescreen** for modern phones (HUD placed at the edges) |
 | Controls | Vita buttons, touch, gyro | Bluetooth/USB **gamepads**, on-screen **touch controls**, phone **gyro** |
-| Graphics | Vita GPU | **Vulkan** (tested on Adreno 830 / Samsung Galaxy S25+, and NVIDIA on PC) |
+| Graphics | Vita GPU | **Vulkan**. See [tested Android GPUs](#tested-android-gpus). |
 | Saves | Vita memory card | In-game saves and [Android save transfer](BUILD.md#import-and-export-saves) |
 
 ## What's different from upstream?
@@ -38,7 +81,7 @@ save APIs. It does not emulate the Vita CPU while you play.
 - **Android frame-rate selection.** The standard APK packages distinct stock 30 fps and stage-2 60 fps binaries. The bootstrap builds both rates into one cached module with one shader cache. Choose the rate before Play; no mid-game switching.
 - **Guided setup and build transfer.** Import the game, prepare a build if needed, then play. Move a compatible compiled ZIP between your own Android devices to skip compilation there.
 - **In-game menu.** Resume, performance controls, Recenter, Share Log, touch controls, settings, and Quit. See [how to open the menu](BUILD.md#open-the-in-game-menu) for your build.
-- **Custom Adreno Vulkan drivers.** Use the System driver, import a trusted driver ZIP, or fetch the pinned Turnip v27 R2 directly from the ARM64 launcher. The choice applies to the next game launch. Logs identify the actual Vulkan driver, and pipeline caches from incompatible drivers are ignored.
+- **Custom Vulkan drivers.** Import a trusted driver ZIP on supported ARM64 builds. The launcher can download Turnip v27 R2 for Adreno; Mali uses different drivers. The choice applies on the next Play, and the log shows which driver actually loaded.
 - **Optional performance monitor.** Turn it on from the in-game menu if you want to see FPS or record measurements. See [Diagnostics](BUILD.md#compare-performance-runs).
 - **Gameplay and rendering fixes.** The 60 fps patch preserves the airborne sideways damping needed to reach the first cutscene's next gravity volume. The renderer fixes the translucent duplicate viewport caused by a Vita 4× multisample target.
 - **On-device Android bootstrap.** Import a decrypted dump or supply your own PKG and license. For PKG import, use a local key bundle or let the app download the required Vita3K source files. Game code and shaders are built offline on the phone; the APK includes no Vita keys or prebuilt game output.
@@ -47,7 +90,10 @@ save APIs. It does not emulate the Vita CPU while you play.
 
 ## Status
 
-- The latest Android bootstrap is **0.4.0**, version code **13**. Install updates over the existing bootstrap with the same signing certificate; do not uninstall or clear data.
+- Get the published Android APK from [Releases](https://github.com/notquite28/gravity-rush-recomp/releases).
+  See [what changed in 0.4.1](CHANGELOG.md#android-bootstrap-041). Install updates
+  over the existing app with the same signing certificate. Don't uninstall or
+  clear data.
 - **Windows is experimental and build-from-source only.** Earlier native desktop builds reached the opening and an early tutorial. This fork has no Windows download, and the current revision has not been verified for Windows gameplay. See the [desktop build guide](BUILD.md#manual-generation-and-windows).
 - The [experimental Apple Silicon macOS bootstrap](BUILD.md#macos-bootstrap) has reached gameplay in an unpublished local build. See the [macOS test results](PROGRESS.md#macos-bootstrap-010) for what was tested.
 - The Android bootstrap's 60 fps patch matches the two measured opening camera intervals at 30 fps. Other gameplay and cutscene timing are not covered by [that replay](meta/fps60_status.md).
@@ -87,33 +133,7 @@ and saves](BUILD.md#local-files-logs-and-saves).
 
 This is an unofficial fan project. PlayStation, PS Vita, and Gravity Rush belong to their respective owners. This project is not affiliated with or endorsed by Sony Interactive Entertainment.
 
-## Quick start
-
-Install [bootstrap 0.4.0](https://github.com/notquite28/gravity-rush-recomp/releases/tag/bootstrap-v0.4.0)
-on your phone. Use `gravity-rush-bootstrap-arm64.apk` and your own copy of
-*Gravity Rush*, PCSA00011 version 01.01. Install updates over the existing
-app. Don't uninstall or clear its data.
-
-### Phone only: build on the device
-
-1. Copy your decrypted dump ZIP to the phone, or copy your `.pkg` and matching
-   `work.bin`. Open the app and choose **Decrypted game ZIP** or **PKG + license**.
-2. Select your files. For a PKG without cached keys or a local key bundle, tap
-   **Download Vita3K support and import**. See the
-   [PKG import guide](BUILD.md#import-a-pkg-and-license) for offline options.
-3. Tap **Build on this device** on **Prepare game**. The build runs offline
-   and can take several minutes. If you already have a compatible build,
-   setup skips this step.
-4. On **Ready to play**, press **Play**. Importing a save or choosing a GPU
-   driver is optional. Switching between 30 and 60 fps reuses the same build.
-
-For your first run, use **30 fps** and the **System driver**. You can ignore
-**Diagnostics** unless you're [troubleshooting a problem](#android-troubleshooting).
-
-Current source builds can [skip the startup screens](BUILD.md#skip-startup-screens).
-The option is not in the published 0.4.0 APK.
-
-### PC and phone: build on PC, then import
+## PC and phone: build on PC, then import
 
 This builds files for **playing on Android**, not a Windows copy of the game.
 
@@ -155,17 +175,21 @@ Use **App & help → Check for updates** and confirm the update in Android's
 installer. If your version does not offer in-app installation, download the
 signed APK and [install it over the existing app](BUILD.md#update-in-place).
 
-The launcher has **Graphics**, **Controls**, **Saves & data**, and **App & help** tabs.
-Settings save automatically and apply on the next Play. **Run setup guide**
-under **App & help** reopens setup without resetting your choices. Start at
-30 fps and lower internal resolution if performance is poor. On devices that
-support custom GPU drivers, expand **Advanced display options** in **Graphics**
-to change drivers. Keep **System driver** unless you need a custom driver.
+Starting with **0.4.1**, an update that needs new game code or shaders opens
+**Prepare game**. Choose an offline build or import a compatible compiled ZIP.
+You don't need to reimport the game or restore your saves. If the installed
+build is still compatible, the update skips preparation.
 
-The **App & help → Game language** picker requires an Android build from
-current source. The published bootstrap 0.4.0 APK does not include it. The
-picker defaults to **Device language**. You can choose US English, French,
-Spanish, or Brazilian Portuguese for the next launch.
+The launcher has **Graphics**, **Controls**, **Saves & data**, and **App & help** tabs.
+Settings save automatically and apply on the next **Play**. Switching between
+30 and 60 fps does not rebuild the game. **App & help → Run setup guide**
+reopens setup without resetting your choices.
+
+In **0.4.1**, **App & help → Game language** defaults to **Device language**.
+You can choose US English, French, Spanish, or Brazilian Portuguese for the
+next launch. **Graphics → Startup** also lets you
+[skip the startup screens](BUILD.md#skip-startup-screens) without skipping the
+apple scene.
 
 Press **Back once** to open the in-game menu, or tap the cog if on-screen
 touch controls are visible. Returning to Launcher settings or quitting loses
@@ -187,13 +211,14 @@ up the previous save and leaves the import source untouched.
 
 ## Android troubleshooting
 
-- **Slow or flickering?** Start with 30 fps, the System driver, and the
-  performance overlay off. Lower the internal resolution if it's still slow.
-- **Can't start the game, import a build, or load a save?** See
-  [common problems and what to try first](BUILD.md#troubleshooting-and-diagnostics).
-  Don't uninstall or clear data to troubleshoot.
-- **Still stuck?** See [what to include in a report](BUILD.md#report-a-problem).
-  You don't need to turn on advanced diagnostics to file an issue.
+- **Slow, flickering, or crashing?** Try **30 fps, 1×, System driver** with
+  the performance overlay off. On a Pixel 7, see the
+  [MaliSX2 workaround](BUILD.md#try-malisx2-on-pixel-7) if System still fails.
+- **Want to see FPS?** Open the in-game menu and choose **Performance overlay
+  → Minimal**. Choose **Medium** instead if you need to record a CSV.
+- **Still stuck?** See the [troubleshooting guide](BUILD.md#troubleshooting-and-diagnostics)
+  and [what to include in a report](BUILD.md#report-a-problem). Don't uninstall
+  or clear app data to troubleshoot.
 
 ---
 

@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## Android bootstrap 0.4.1
+
+Android version code: `14`.
+
+Install over the existing bootstrap to keep your imported game files, saves,
+settings, and drivers. Don't uninstall or clear app data. An update may prompt
+you to prepare the game again. A shader refresh is expected from 0.4.0, with
+compatible game code reused. If prompted, choose **Build on this device** or
+import a compiled ZIP made for the new APK. See the [upgrade guide](BUILD.md#update-in-place).
+
+- If the installed build is missing or incompatible, the launcher opens
+  **Prepare game**, even with **Go straight to the game** enabled. Build or
+  import a compatible ZIP when you're ready. A successful build opens
+  **Ready to play** instead of launching the game.
+- Rotating the phone keeps the current launcher screen and settings tab.
 - **App & help → Game language** follows Android's primary language by default.
   If the game doesn't support that language, it uses US English. You can choose
   US English, French, Spanish, or Brazilian Portuguese for the next launch.
@@ -11,9 +26,10 @@
   by default. The apple scene and story cutscenes still play.
 - Setup explains that players must supply a dump from their own legally owned
   PS Vita copy. Compiled build ZIPs are for moving builds between your own
-  devices. The import dialog still warns that the ZIP contains executable code.
-- The README and build guide describe the current Android release and its
-  compatible build ZIPs. The README also discloses AI assistance in development.
+  devices and contain executable code.
+- The guides now cover the [Pixel 7 MaliSX2 workaround](BUILD.md#try-malisx2-on-pixel-7)
+  and [what to share after a performance run](BUILD.md#compare-performance-runs).
+  This release does not claim to fix the Galaxy A14 flicker report.
 
 ## [Android bootstrap 0.4.0](https://github.com/notquite28/gravity-rush-recomp/releases/tag/bootstrap-v0.4.0) - 2026-12-12
 
@@ -36,10 +52,13 @@ compatible compiled builds.
 - **Share Log** and **Share performance CSV** save timestamped copies in **Downloads → Gravity Rush Diagnostics** before opening Android's share sheet. CSV filenames include the capture mode.
 - Press **Back** once to open the in-game menu. The cog appears only when on-screen touch controls are visible.
 - **Diagnostics** shows the current overlay selection on its button and keeps detailed logging under **Advanced troubleshooting**. **Minimal** shows FPS without recording; **Medium** and **Full** record a CSV.
-- Fixes two Vulkan presentation ordering bugs that could contribute to flicker. A fix for the reported Mali slowdown and flicker has not been confirmed on Mali hardware.
+- Fixes two Vulkan presentation ordering bugs that could contribute to flicker. The [Galaxy A14 slowdown and flicker report](https://github.com/notquite28/gravity-rush-recomp/issues/1) remains open.
 - Adds [player troubleshooting and reporting instructions](BUILD.md#troubleshooting-and-diagnostics). Independent CSV capture and renderer experiments remain in the separate diagnostic build from source.
 
-See the [Retroid setup checks](PROGRESS.md#guided-startup-checks-on-retroid-pocket-6).
+See the [Retroid setup checks](PROGRESS.md#guided-startup-checks-on-retroid-pocket-6)
+and the [later Pixel 7 driver comparison](PROGRESS.md#pixel-7-mali-driver-comparison).
+MaliSX2 0.7.0 was the driver that reached sustained gameplay in that Pixel 7
+session. See [how to try it](BUILD.md#try-malisx2-on-pixel-7).
 
 ## Android Mali diagnostic preview 2 (0.3.10-mali.2)
 
@@ -55,7 +74,7 @@ Android version code: `13` (diagnostic package only). The prerelease APK was wit
 
 - Order the Vulkan present clear before the blit, and reuse acquire semaphores only after the submission that consumed them completes.
 - Minimal shows FPS without sensor polling, GPU timestamps, or CSV recording. The preview can collect diagnostics separately from the overlay.
-- Adds one-at-a-time renderer experiments and optional counters for [issue #1](https://github.com/notquite28/gravity-rush-recomp/issues/1). Mali performance and flicker are not yet verified.
+- Adds one-at-a-time renderer experiments and optional counters for [issue #1](https://github.com/notquite28/gravity-rush-recomp/issues/1). This preview was not verified on Mali hardware.
 
 ## [PC builder 0.1.1](https://github.com/notquite28/gravity-rush-recomp/releases/tag/pc-builder-v0.1.1) - 2026-12-06
 
