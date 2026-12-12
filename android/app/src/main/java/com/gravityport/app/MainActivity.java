@@ -23,6 +23,8 @@ import android.os.Looper;
 import android.os.Process;
 import android.os.SystemClock;
 import android.provider.MediaStore;
+import android.system.ErrnoException;
+import android.system.Os;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Display;
@@ -175,6 +177,13 @@ public class MainActivity extends NativeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         if (!BuildConfig.GR_BOOTSTRAP) extractShaders();
+        // Set the default before NativeActivity starts the native game thread.
+        Locale locale = getResources().getConfiguration().getLocales().get(0);
+        try {
+            Os.setenv("GR_LANG", Integer.toString(VitaLanguage.fromLocale(locale)), false);
+        } catch (ErrnoException e) {
+            Log.w("GravityPort", "Could not set the Vita language from the Android locale", e);
+        }
         super.onCreate(savedInstanceState);
         if (BuildConfig.GR_MALI_DIAGNOSTIC) {
             captureMode = PerformanceCapture.fromId(getIntent().getStringExtra(EXTRA_PERFORMANCE_CAPTURE));

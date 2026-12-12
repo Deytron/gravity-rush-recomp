@@ -162,6 +162,11 @@ under **App & help** reopens setup without resetting your choices. Start at
 support custom GPU drivers, expand **Advanced display options** in **Graphics**
 to change drivers. Keep **System driver** unless you need a custom driver.
 
+The **App & help → Game language** picker requires an Android build from
+current source. The published bootstrap 0.4.0 APK does not include it. The
+picker defaults to **Device language**. You can choose US English, French,
+Spanish, or Brazilian Portuguese for the next launch.
+
 Press **Back once** to open the in-game menu, or tap the cog if on-screen
 touch controls are visible. Returning to Launcher settings or quitting loses
 progress since the last save. For 0.3.9, see the

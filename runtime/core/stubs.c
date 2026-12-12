@@ -23,9 +23,19 @@ static void sm_IsLoaded(GuestCtx *c) { RET(0); }
 /* ---------------- AppUtil ---------------- */
 static void au_SystemParamGetInt(GuestCtx *c) {
     uint32_t id = ARG(0), v = 0;
-    const char *lang = getenv("GR_LANG");
     switch (id) {
-    case 1: v = lang ? (uint32_t)atoi(lang) : 1; break;   /* LANG: 1 = English (US) */
+    case 1: {                                             /* LANG */
+        v = 1;                                            /* English (US) */
+        const char *lang = getenv("GR_LANG");
+        if (lang) {
+            char *end;
+            long code = strtol(lang, &end, 10);
+            if (end != lang && !*end && code >= 0 && code <= 19)
+                v = (uint32_t)code;
+        }
+        RT_LOGI("Vita system language: %u", v);
+        break;
+    }
     case 2: v = 1; break;                                  /* ENTER_BUTTON: cross */
     default: v = 0;
     }
