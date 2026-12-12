@@ -32,6 +32,27 @@ downloadable Windows executable. To try it, follow the
 The Linux PC builder, including the WSL 2 route, produces Android import ZIPs
 only and is not the desktop host.
 
+## Bootstrap 0.4.1 release checks
+
+Two Robolectric checks passed. With a missing compatible build, a fresh launch
+opened **Prepare game**, and recreating the launcher after opening settings
+kept the selected tab. With simulated build completion, **Ready to play**
+survived recreation. This did not run an actual build or rotate a phone.
+
+The **Skip startup screens** option was checked on a local Linux
+test host at 30 fps. The default showed all three screens. With the option on,
+**Tap the Apple** appeared about ten seconds earlier, and tapping made the
+apple fall. A side-by-side Android preview installed on the Retroid; the
+startup sequence was not replayed on that preview.
+
+The 0.4.1 shader key is expected to differ from 0.4.0 because staging hashes
+the shader contract document. The staged game-code source inputs are unchanged.
+The final APK key comparison, signed update, and on-device checks are still
+pending. Before publishing, test a cold first Play and an update over 0.4.0
+with launcher skipping on. Check the rebuild prompt, rotation, save loading,
+game language, and startup skip on the signed candidate. See the
+[release checklist](BUILD.md#release-checks-and-ci).
+
 ## Bootstrap 0.4.0
 
 The [published Android 0.4.0 APK](https://github.com/notquite28/gravity-rush-recomp/releases/tag/bootstrap-v0.4.0)
@@ -40,11 +61,28 @@ guided startup checks below used a separate QA app, not a signed update over
 0.3.9. The two Vulkan presentation fixes are not a confirmed fix for Mali
 stutter or flicker.
 
-The unreleased **Skip startup screens** option was checked on a local Linux
-test host at 30 fps. The default showed all three screens. With the option on,
-**Tap the Apple** appeared about ten seconds earlier, and tapping made the
-apple fall. A side-by-side Android preview installed on the Retroid; the
-startup sequence was not replayed on that preview.
+## Pixel 7 Mali driver comparison
+
+2026-12-12. One Pixel 7 with a Mali-G710, 2× internal resolution and
+widescreen on. The runtime log confirmed the active driver for each run.
+
+| Driver | Target | Observed result |
+| --- | --- | --- |
+| System Mali r54p0 | 30 fps | Reached Episode 1, then exited on `VK_ERROR_DEVICE_LOST` about 99 seconds after runtime boot. |
+| [PanVK-kbase 26.3.1](https://github.com/zenithblue-oss/panvk-kbase-android/releases/tag/panvk-kbase-v26.3.1) | 30 fps | Black screen with touch controls visible. Swapchain creation repeatedly failed with `VK_ERROR_NATIVE_WINDOW_IN_USE_KHR`. |
+| [MaliSX2 0.7.0](https://github.com/bmdhacks/malisx2/releases/tag/v0.7.0) | 60 fps | Reached later scenes with no device loss or swapchain creation errors in the supplied log. The game resumed presenting after returning from the background. |
+
+The MaliSX2 log identifies the driver as `v1.r44p1-malisx2.0.7.0.s622bbfecb9a0`.
+The 11m 09s Medium-overlay capture had 132 FPS samples: median **59.9**,
+range **51.0–60.5**, and **111** samples at 59 fps or higher. The median
+sampled 1% low was **48.4 fps**. Android reported light thermal throttling
+during the capture. The tester reported faster-looking hair movement;
+animation timing was not measured.
+
+MaliSX2 worked in this session. See [how to install and verify the driver](BUILD.md#try-malisx2-on-pixel-7).
+The 30 and 60 fps runs used different drivers and were not a matched benchmark.
+This does not establish sustained locked 60 fps or resolve the
+[Mali-G52 flicker report](https://github.com/notquite28/gravity-rush-recomp/issues/1).
 
 ## Guided startup checks on Retroid Pocket 6
 
@@ -84,9 +122,9 @@ controlled comparison against 0.3.9.
 - The simplified Diagnostics menu compiled for both Android variants and passed
   focused selection and disclosure checks. It hasn't been checked on-device.
 
-No Mali hardware was tested. [Mali stutter and flicker](https://github.com/notquite28/gravity-rush-recomp/issues/1)
-remain unverified. See [the player troubleshooting guide](BUILD.md#troubleshooting-and-diagnostics)
-for test settings and reporting instructions.
+These Retroid checks did not cover Mali. See the [Pixel 7 comparison](#pixel-7-mali-driver-comparison)
+for later device results and the [player troubleshooting guide](BUILD.md#troubleshooting-and-diagnostics)
+for test settings and reporting instructions. The Galaxy A14 flicker report remains open.
 
 ## Bootstrap 0.3.9
 
@@ -181,9 +219,9 @@ does not isolate either change's contribution.
 - **Rendering.** A transparency pass uses a 360×204 Vita viewport and writes a four-sample, 2×2 grid into a 720×408 target. The single-sample Vulkan backend now maps that logical viewport across the full attachment for that layout. Ordinary half-resolution passes stay separate.
 - **On-device compilation.** The launcher runs the bundled tools from its installed native library directory. It compiles common functions once and includes both versions of changed functions. The game library and shaders are cached separately by build inputs, not by APK update time or frame rate. Play selects the function versions and boot data patches before starting the guest. No separate Termux installation or phone download is required.
 - **Launcher and menu.** Setup imports game files, prepares a build if
-  needed, and opens Ready to play. Graphics and controls are in Launcher
-  settings. Current source opens the in-game menu on one Back press and
-  shows the cog only when on-screen touch controls are visible.
+  needed, and opens **Ready to play**. Graphics and controls are in **Launcher
+  settings**. Since 0.4.0, one Back press opens the in-game menu and the cog
+  appears only when on-screen touch controls are visible.
 
 ## Before any public binary release
 

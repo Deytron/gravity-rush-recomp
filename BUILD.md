@@ -1,5 +1,8 @@
 # Build guide
 
+Just want to play on Android? Start with the [quick start](README.md#quick-start).
+For graphics problems, see [Android troubleshooting](#troubleshooting-and-diagnostics).
+
 Use a dump you made from your legally owned PS Vita copy of *Gravity Rush*
 (PCSA00011 version 01.01). Check the [game files and distribution notice](README.md#game-inputs-and-distribution)
 before dumping or decrypting the game. Use the decrypted `eboot.bin.elf`,
@@ -63,9 +66,8 @@ The regular GitHub release is `gravity-rush-bootstrap-arm64.apk`. The
 source; its prerelease APKs were withdrawn. The standard APK is for private
 development only.
 
-Bootstrap 0.4.0 uses Android version code 13. Update in place with the same
-signing certificate to retain game data, saves, settings, imported drivers, and
-compatible cached builds. Do not uninstall or clear app data.
+See the [changelog](CHANGELOG.md) for Android versions and the
+[release checklist](#release-checks-and-ci) when preparing a new APK.
 
 Install Python 3.12+, GNU `ar`, `patchelf`, and the Capstone Python bindings on the build host. Staging also uses CMake 3.31.6 and Ninja from the Android SDK. Set `kit` to an absolute empty directory and `cache` to an absolute package-cache directory outside the checkout. Set up the common native dependencies first. From the repository root:
 
@@ -99,7 +101,22 @@ download fails, use **Check for updates** to get a fresh release offer.
 
 If your installed version only links to GitHub, or Android blocks the in-app
 installer, download the signed APK from Releases and open it manually.
-Install over the existing app without uninstalling.
+Install over the existing app with the same signing certificate to keep your
+game files, saves, settings, and imported drivers. Don't uninstall or clear
+app data.
+
+Starting with **0.4.1**, if an installed build is missing or incompatible,
+the launcher opens **Prepare game** even if **Go straight to the game** is on.
+Choose **Build on this device** or **Import compiled build ZIP**. You can open
+**Launcher settings** without preparing the game. After a successful build,
+press **Play** on **Ready to play**. Rotating the phone keeps the current screen.
+
+When upgrading from **0.4.0** to **0.4.1**, expect a shader refresh with the
+same build tools. The shader cache identity changed, but the game-code inputs
+didn't. **Build on this device** translates the shaders and reuses a compatible
+game library; look for **Updating shaders; reusing the game library**. A
+compiled ZIP from 0.4.0 does not match the new shader key. To prepare the ZIP
+on a PC instead, use the APK you're installing on the phone.
 
 ### Import a decrypted ZIP (no keys)
 
@@ -151,15 +168,14 @@ game library and shader cache separately. The output and `last-build.log`
 live under app-private `files/game-build/`.
 
 The published 0.3.9 and 0.4.0 APKs use the same game and shader cache keys.
-A compatible 0.3.9 build can still be used on 0.4.0. When updating from an older
-version, the launcher rebuilds whichever parts of the cache are incompatible.
-If only game code needs rebuilding, it shows
-**Updating the game library; reusing shaders**.
+For newer versions, see [what to expect after updating](#update-in-place).
 
-Settings apply on the next **Play**. Start with 30 fps for original timing and
-keep the System driver. Diagnostics are optional; leave them at their defaults
-for normal play. If something goes wrong, see
-[Troubleshooting and diagnostics](#troubleshooting-and-diagnostics).
+Settings apply on the next **Play**. Start with **30 fps** and **System
+driver**. Internal resolution defaults to **2×**. For a lighter first run or
+to troubleshoot poor performance, choose **1×** under **Graphics → Internal
+resolution** in Launcher settings. If you're on **Ready to play**, use the
+[in-game menu](#open-the-in-game-menu) to return to those settings after
+launch. Leave diagnostics off for normal play.
 
 Bootstrap 0.3.8 restores both measured in-engine opening camera intervals at
 60 fps without changing movie playback speed. The first **Play** after updating
@@ -168,7 +184,7 @@ cache keys changed. Imported game data and saves stay in place. Use 30 fps on
 builds through 0.3.7 to avoid the opening speedup. See [the Retroid replay
 and its limits](meta/fps60_status.md).
 
-Updating from the Vita3K-source download build? Install over the old APK without clearing data. When **Reuse the previous game build?** appears, choose **Reuse** only if the existing game was built by that version. The old cache does not record its build inputs. If there is no compatible, complete candidate, only missing or changed parts are built. If the native loader rejects a prepared game library, the next **Play** rebuilds that library and keeps compatible shaders and saves.
+Updating from the Vita3K-source download build? Install over the old APK without clearing data. When **Reuse the previous game build?** appears, choose **Reuse** only if the existing game was built by that version. The old cache does not record its build inputs. If there is no compatible, complete candidate, only missing or changed parts are built. If the native loader rejects a prepared game library, the launcher asks you to prepare it again. Compatible shaders and saves stay in place.
 
 To remove the installed copy, use **Saves & data → Remove installed game
 files**. The launcher blocks **Play** until removal finishes. The bootstrap
@@ -195,8 +211,8 @@ keys, settings, GPU drivers, or device-specific Vulkan pipeline caches.
 
 These steps transfer progress, not the game itself. You can import a save
 before your first launch or later from Launcher settings. Raw retail Vita
-import and checkpoint selection require a build with the save updates listed under
-[Unreleased](CHANGELOG.md#unreleased).
+import and checkpoint selection are available in Android bootstrap 0.4.0
+and later.
 
 | Save source | What to copy to the Android device |
 | --- | --- |
@@ -232,8 +248,8 @@ prepare a private `.grkeys` bundle using the local Vita3K instructions above.
 Use the same trusted ARM64 bootstrap APK that you install on the phone.
 Download the source archive from [PC builder v0.1.1](https://github.com/notquite28/gravity-rush-recomp/releases/tag/pc-builder-v0.1.1),
 extract it, and run the command from its root. The builder uses the recipe in
-the APK you pass it, including the shared 30/60 fps discovery and two compiler
-workers in the published 0.4.0 APK.
+the APK you pass it. Bootstrap 0.3.9 and later use shared 30/60 fps discovery
+and two compiler workers.
 The ZIPs are for Android only. This tool does not build a Windows executable.
 
 ```sh
@@ -260,16 +276,15 @@ See [measured build times and test limits](PROGRESS.md#pc-and-phone-build-times)
 
 ### Skip startup screens
 
-In builds from current source, open **Graphics → Startup** in the launcher and
-enable **Skip startup screens**. On the next **Play**, the game skips the health
+Starting with **0.4.1**, open **Graphics → Startup** in the launcher and enable
+**Skip startup screens**. On the next **Play**, the game skips the health
 warning and Sony Computer Entertainment logo and hides the Japan Studio logo.
 The option is off by default. The apple scene and story cutscenes still play.
-It is not in the published 0.4.0 APK.
 
 ### Open the in-game menu
 
-In **0.4.0**, press **Back once** to open the menu. You can also tap the cog
-when on-screen touch controls are visible. **Automatic** hides the controls
+In **0.4.0 and later**, press **Back once** to open the menu. You can also tap
+the cog when on-screen touch controls are visible. **Automatic** hides the controls
 and cog when a gamepad is connected; **Hidden** hides both even without a
 gamepad. The old `GR_HIDE_OVERLAY` override does not control the menu.
 For older builds, see the
@@ -290,32 +305,68 @@ installed app data.
 |---|---|
 | First launch is taking a long time | The first on-device build can take several minutes. Keep the launcher open while it builds. If it reports an error, save the error text rather than clearing data. |
 | Compiled build ZIP rejected | Use a compatible export or choose **Build on this device**. A save ZIP isn't a compiled build. See [build transfer](#move-a-compiled-build-to-another-android-device). |
-| Stutter, low frame rate, or flicker | Try **30 fps** and the **System driver**, with the overlay off. If it's still slow, lower the internal resolution. Change one setting at a time. Leave advanced troubleshooting settings at their defaults. |
-| In-game menu is missing | See [how to open the menu on your version](#open-the-in-game-menu). If on-screen controls are hidden in 0.4.0, use **Back**. |
-| Game text is in the wrong language | In an Android build from current source, open **App & help → Game language**, select a language, then quit and relaunch the game. The published bootstrap 0.4.0 APK does not have this picker. **Device language** follows Android's primary locale and falls back to US English if the game does not support it. Leave the imported `args.txt` unchanged. An advanced `GR_LANG` override in `gr_env.txt` takes precedence over the launcher. |
+| Stutter, low frame rate, or flicker | Try **30 fps**, **1× internal resolution**, and **System driver** with the overlay off. Change one setting at a time when comparing runs. |
+| Black screen or crash | If you're using a custom driver, switch back to **System driver** and retry at **30 fps, 1×**. If a Pixel 7 still fails on System, [try MaliSX2](#try-malisx2-on-pixel-7). If the game was building rather than running, save the exact error. |
+| In-game menu is missing | See [how to open the menu on your version](#open-the-in-game-menu). If on-screen controls are hidden, use **Back**. |
+| Game text is in the wrong language | Starting with **0.4.1**, open **App & help → Game language**, choose a language, and relaunch the game. **Device language** follows Android's primary language and falls back to US English if unsupported. Leave the imported `args.txt` unchanged. An advanced `GR_LANG` override in `gr_env.txt` takes precedence over the launcher. |
 | Continue doesn't load imported progress | Follow the [save transfer guide](#import-and-export-saves) and keep the original backup. Report where it came from and whether the importer offered a checkpoint choice. |
-| Can't find a shared log or CSV | **0.4.0** saves a copy in **Downloads → Gravity Rush Diagnostics**. On **0.3.9**, sharing hands the file to another app; it doesn't write to Downloads by itself. If one target fails, try another and confirm the file arrived. |
+| Can't find a shared log or CSV | **0.4.0 and later** save a copy in **Downloads → Gravity Rush Diagnostics** when you choose to share it. **Off** and **Minimal** don't record a CSV in the regular build. On **0.3.9**, sharing hands the file to another app without saving a Downloads copy. |
+
+### Try MaliSX2 on Pixel 7
+
+Android testing is mostly on Adreno. **MaliSX2 0.7.0** worked on one Pixel 7
+with a Mali-G710 at 60 fps and 2× resolution. The System driver lost the
+Vulkan device during one run, and PanVK 26.3.1 showed a black screen. See
+[the Pixel 7 test results](PROGRESS.md#pixel-7-mali-driver-comparison) for
+settings and performance. This does not establish support for other Mali
+devices or fix the Galaxy A14 flicker report.
+
+1. On the phone, download the [MaliSX2 0.7.0 Android driver ZIP](https://github.com/bmdhacks/malisx2/releases/download/v0.7.0/malisx2-0.7.0-7ff78affed.zip).
+   Leave it zipped. Only install driver ZIPs you trust; they contain native code.
+2. In the Gravity Rush launcher, open **Graphics → Advanced display options
+   → GPU driver → Import driver ZIP**. On **Ready to play**, expand **GPU
+   driver** instead. Select the downloaded ZIP.
+3. Tap **Choose GPU driver**, select **MaliSX2**, then press **Play**. To check
+   whether it fixes a specific problem, replay the same scene without changing
+   resolution, frame rate, or overlay settings.
+4. Open the in-game menu and choose **Share Log**. The `GXM: Vulkan driver:`
+   line should include `malisx2.0.7.0`. The launcher selection alone doesn't
+   prove the driver loaded.
+
+This changes only the game's driver. It doesn't require root or replace the
+phone's System driver. If it doesn't work, choose **System driver** again.
+The launcher's Turnip download is for Adreno, not Mali.
 
 ### Report a problem
 
 Open the in-game menu and choose **Share Log** before relaunching if you can.
-Include the app version, device and Android version, GPU driver, frame rate,
-resolution, and steps to reproduce. For a visual problem, note the checkpoint,
-what flickered, and whether it started after returning from Home. A short clip
-is optional. If the game won't start, include the exact error shown instead.
+Include the app version, phone model, Android version, frame rate, resolution,
+and steps to reproduce. Copy the `GXM: Vulkan driver:` line from the log so we
+can see which driver actually ran. For a visual problem, note the scene, what
+looked wrong, and whether it started after returning from Home. A short clip
+is optional. If the game closes before you can open the menu, include the last
+thing you saw and the exact error if one appeared.
 
 Use [GitHub Issues](https://github.com/notquite28/gravity-rush-recomp/issues).
 Review attachments before posting. Don't upload game dumps, licenses, keys,
-saves, or compiled build ZIPs. A CSV isn't required unless you're comparing
-performance runs or asked to collect one.
+saves, or compiled build ZIPs. Include a CSV only if you recorded one for the
+run you're reporting.
 
 ### Compare performance runs
 
-Choose **Performance overlay** in the launcher or the in-game menu.
-**Minimal** shows FPS only. **Medium** shows 1% low, the frame-pacing graph,
-and thermal status. **Full** also shows CPU, memory, temperatures, GPU readings,
-and the Vulkan driver. You can change the overlay live. With default recording,
-Medium and Full collect the same CSV; Off and Minimal don't record. The
+1. Open the in-game menu with **Back** or the cog. Choose **Performance overlay
+   → Minimal** for FPS only, or **Medium** to record a CSV and see the 1% low,
+   frame-pacing graph, and thermal status. **Full** records the same CSV and
+   adds more readings to the overlay, including the driver.
+2. Play the same scene at the same resolution and a similar starting battery
+   temperature. Change only the setting you're testing. Record video separately
+   so screen recording doesn't affect the comparison.
+3. Choose **Share Log** after every run, before relaunching. Choose **Share
+   performance CSV** only if you recorded a CSV on that run. Since 0.4.0, both
+   save timestamped copies to **Downloads → Gravity Rush Diagnostics** before
+   opening the share sheet.
+
+Off and Minimal don't record a CSV in the regular build. The
 [Mali diagnostic build](#mali-diagnostic-build) can record separately.
 
 FPS and frame intervals come from accepted Vulkan presents, not display scanout.
@@ -330,18 +381,11 @@ On Adreno devices that expose the counters to the app, the overlay also shows de
 
 **GPU work** estimates how much time the frame's scene and upload timestamp intervals cover. It excludes gaps and counts overlapping intervals only once. **Queue** is the full first-to-last span, so it includes the gaps. Neither is a hardware utilization counter: individual intervals can still overlap work from earlier submissions, and neither explicitly times the swapchain blit or measures display latency. Timestamp metrics need driver support. The overlay distinguishes startup sampling, no completed sample in the window, and unavailable timing. Both values and the 1% low are recorded in the CSV.
 
-In **0.4.0**, **Share performance CSV** and **Share Log**
-save timestamped copies to **Downloads → Gravity Rush Diagnostics** before
-opening Android's share sheet. CSV filenames include the capture mode. For a fair
-comparison, start each run at a similar battery temperature and compare the same
-scene at the same resolution, with only the frame rate or driver changed.
-Export each run before starting the next.
-
 #### Mali diagnostic build
 
-The public prereleases were withdrawn. Start with the stable **0.4.0** APK on
-Mali; it includes the presentation fixes. Compare the same scene at 30 fps
-with the System driver and the overlay **Off**, then **Minimal**. Build the
+The public prereleases were withdrawn. Start with bootstrap 0.4.0 or later
+on Mali for the presentation fixes. Compare the same scene at 30 fps with
+the System driver and the overlay **Off**, then **Minimal**. Build the
 separate diagnostic package only if you need independent capture or renderer
 experiments.
 
@@ -515,7 +559,7 @@ directory must exist. The payload audit rejects unexpected files and compares
 the packaged importer byte for byte against the staged key-free library.
 Before distributing, verify package `com.gravityport.app.bootstrap`, the
 version name and code for the intended release, the ARM64 ABI, and the
-expected signing certificate. The published 0.4.0 APK uses version code `13`.
+expected signing certificate.
 Compare `assets/game-build-keys.json` against the prior release before promising
 cache reuse. Verify a SHA-256 checksum after copying the final APK.
 
@@ -524,8 +568,20 @@ Public distribution still requires the corresponding source and notices below.
 
 ### Release checks and CI
 
-- Keep user-visible changes under **Unreleased** in [CHANGELOG.md](CHANGELOG.md). For a release, move them into a dated section with the new version name and Android version code, then use that section for the GitHub release notes. Increase both version fields in `android/app/build.gradle` before building.
-- On the device, check `fps=` for the loaded mode, `PERF fps:` for presentation rate, and `Vulkan driver:` for the active driver. `adb logcat -d -s GravityPort` reads recent messages. Test a second Play for bootstrap cache reuse. For Vulkan changes, `runtime/gxm/test/` provides a pixel test; see [AGENTS.md](AGENTS.md).
+- Collect user-visible changes under **Unreleased** in [CHANGELOG.md](CHANGELOG.md).
+  Before building, bump the regular bootstrap version name and code in
+  `android/app/build.gradle`. Leave the standard and Mali diagnostic packages
+  on their own version tracks. Move the changes into a versioned entry and use
+  it for the GitHub draft notes. When the release goes public, add its link
+  and publication date. Record actual checks and their limits in [PROGRESS.md](PROGRESS.md).
+- Compare `assets/game-build-keys.json` in the signed candidate and previous APK.
+  State in the release notes which parts can be reused. Test a same-signer
+  update with **Go straight to the game** on. If either cache key changed, check
+  that **Prepare game** appears, settings and **Ready to play** survive rotation,
+  only incompatible parts are rebuilt, and a save still loads. Run a second
+  **Play** to verify cache reuse. Exercise any new game language or startup
+  settings on the candidate.
+- On the device, check `fps=` for the loaded mode, `PERF fps:` for presentation rate, and `Vulkan driver:` for the active driver. `adb logcat -d -s GravityPort` reads recent messages. For Vulkan changes, `runtime/gxm/test/` provides a pixel test; see [AGENTS.md](AGENTS.md).
 - `.github/workflows/android-bootstrap.yml` builds without any game files, signs with `GR_BOOTSTRAP_SIGNING_KEYSTORE_B64`, checks `GR_BOOTSTRAP_CERT_SHA256`, and re-audits the signed payload. It attaches the installable `gravity-rush-bootstrap-arm64.apk` to an unpublished `bootstrap-v*` draft. Before publishing, verify first Play from an empty game cache and make the corresponding source available alongside the APK as described in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md#offline-android-bootstrap-toolchain). Do not attach the private standard build.
 - In-place updates require `com.gravityport.app.bootstrap`, the same signing certificate, and a version code that is not lower than the installed one. Launcher-only updates reuse the game build and keep saves. Restage the kit for releases: `game-build-keys.json` records the guest and shader inputs. Bump the version in `runtime/guest_host_abi.h` when changing the guest/host data layout or a symbol used by compiled guest code. Update the shader ABI contract for changes that affect translated shaders. Keep the signing key and Age identity out of source and release assets.
 - Staging copies third-party notices into `assets/build-tool-licenses/` and lists the exact copied NDK inputs in `assets/bootstrap-ndk.sha256`. Put the matching project and dependency sources alongside any public bootstrap APK. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the exact sources and receipts.

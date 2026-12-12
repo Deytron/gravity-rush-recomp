@@ -134,13 +134,8 @@ public class LauncherActivity extends Activity {
 
     private static final class GameBuildOperation {
         final GameBuild build = new GameBuild();
-        final boolean fromSetup;
         GameBuild.Progress progress = new GameBuild.Progress(1, 0, 0, "Unpacking offline build tools");
         WorkResult result;
-
-        GameBuildOperation(boolean fromSetup) {
-            this.fromSetup = fromSetup;
-        }
     }
 
     private static final class DriverInstallOperation {
@@ -190,8 +185,12 @@ public class LauncherActivity extends Activity {
             // A retained operation takes precedence over the saved form.
         } else if (pkgForm != null && !(pkgForm.getBoolean("firstImport") && hasGameData())) {
             restorePkgForm(pkgForm);
+        } else if (b != null && b.containsKey("setupPage")) {
+            restoreScreen(b.getString("setupPage"));
         } else if (requiresSetup()) {
             showSetup();
+        } else if (!forceSettings && BuildConfig.GR_BOOTSTRAP && GameBuild.find(this, selectedFrameRate()) == null) {
+            showSetup(false);
         } else if (b == null && prefs.getBoolean(P_SKIP, false) && !forceSettings && !isLauncherBusy()) {
             startGame();
         } else {
@@ -274,10 +273,26 @@ public class LauncherActivity extends Activity {
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putInt("settingsPage", settingsPage);
+        if (renderedWork == null) {
+            // A present key with a null value means settings, not startup routing.
+            state.putString("setupPage", setupPage == null ? null : setupPage.name());
+        }
         if (activeGameImport != null && activeGameImport.pkgForm != null) {
             state.putBundle("pkgForm", activeGameImport.pkgForm);
         } else if (zrifField != null) {
             state.putBundle("pkgForm", capturePkgForm());
+        }
+    }
+
+    private void restoreScreen(String page) {
+        if (page == null) {
+            buildUi();
+            return;
+        }
+        switch (SetupPage.valueOf(page)) {
+            case GAME_FILES -> buildImportUi();
+            case PREPARE_GAME -> showSetup(false);
+            case READY -> showSetup(true);
         }
     }
 
@@ -357,7 +372,7 @@ public class LauncherActivity extends Activity {
     private void promptUpdate() {
         BootstrapReleaseCheck.Update update = availableUpdate;
         new AlertDialog.Builder(this).setTitle("Update to " + update.version() + "?")
-                .setMessage("Download the update and confirm installation in Android. Your game data, saves, and settings stay in place.")
+                .setMessage("Download the update and confirm installation in Android. Your game data, saves, and settings stay in place. If your compiled build is no longer compatible, the launcher will ask you to prepare it again.")
                 .setPositiveButton("Download", (d, w) -> downloadUpdate(update))
                 .setNeutralButton("Release notes", (d, w) -> {
                     try {
@@ -568,7 +583,10 @@ public class LauncherActivity extends Activity {
             buildImportUi();
             return;
         }
-        boolean ready = !BuildConfig.GR_BOOTSTRAP || GameBuild.find(this, selectedFrameRate()) != null;
+        showSetup(!BuildConfig.GR_BOOTSTRAP || GameBuild.find(this, selectedFrameRate()) != null);
+    }
+
+    private void showSetup(boolean ready) {
         setupPage = ready ? SetupPage.READY : SetupPage.PREPARE_GAME;
         resetContentViews();
         LinearLayout root = column();
@@ -594,12 +612,17 @@ public class LauncherActivity extends Activity {
             }
             play = actionButton(root, "Play", true, this::playFromSetup);
         } else {
+            boolean setupComplete = prefs.getBoolean(P_SETUP_COMPLETE, false);
+            if (setupComplete) {
+                hint(body, "No compatible compiled build is ready for this app version. Build it again or import a compatible ZIP. Your game files, saves, and settings stay in place.");
+            }
             LinearLayout local = card(body);
-            hint(local, "Build game code and translate shaders offline. This can take several minutes.");
-            buildOnDevice = actionButton(local, "Build on this device", true, () -> chooseLocalBuild(true));
+            hint(local, "Prepare any missing game code or shaders offline. This can take several minutes.");
+            buildOnDevice = actionButton(local, "Build on this device", true, this::chooseLocalBuild);
             LinearLayout transfer = card(body);
             hint(transfer, "Import a compatible compiled build to skip building on this device.");
             importCompiledBuild = actionButton(transfer, "Import compiled build ZIP", false, this::confirmBuildImport);
+            if (setupComplete) actionButton(body, "Launcher settings", false, this::buildUi);
         }
         refreshBuildTransferButtons();
         setContentView(root);
@@ -2074,7 +2097,7 @@ public class LauncherActivity extends Activity {
         }
         int rate = selectedFrameRate();
         if (BuildConfig.GR_BOOTSTRAP && GameBuild.find(this, rate) == null) {
-            chooseLocalBuild(false);
+            showSetup(false);
             return;
         }
         writeSettingsFile();
@@ -2100,22 +2123,20 @@ public class LauncherActivity extends Activity {
         finish();
     }
 
-    private void chooseLocalBuild(boolean fromSetup) {
+    private void chooseLocalBuild() {
         if (isLauncherBusy()) return;
         if (!hasGameData()) {
             showSetup();
             return;
         }
         if (GameBuild.canReuseLegacy(this)) {
-            if (!fromSetup && (play == null || !play.isAttachedToWindow())) buildUi();
             new AlertDialog.Builder(this).setTitle("Reuse the previous game build?")
                     .setMessage("Choose Reuse only if the saved build came from the compatible Vita3K-source download version of this app. Older builds did not record their inputs. If you are unsure, rebuild.")
-                    .setPositiveButton("Reuse", (d, w) -> prepareGame(true, fromSetup))
-                    .setNeutralButton("Rebuild", (d, w) -> prepareGame(false, fromSetup))
-                    .setNegativeButton("Cancel", null)
-                    .show();
+                    .setPositiveButton("Reuse", (d, w) -> prepareGame(true))
+                    .setNeutralButton("Rebuild", (d, w) -> prepareGame(false))
+                    .setNegativeButton("Cancel", null).show();
         } else {
-            prepareGame(false, fromSetup);
+            prepareGame(false);
         }
     }
 
@@ -2198,10 +2219,10 @@ public class LauncherActivity extends Activity {
         }
     }
 
-    private void prepareGame(boolean reuseLegacy, boolean fromSetup) {
+    private void prepareGame(boolean reuseLegacy) {
         if (isLauncherBusy()) return;
         BUILD_CACHE_BUSY.set(true);
-        GameBuildOperation op = new GameBuildOperation(fromSetup);
+        GameBuildOperation op = new GameBuildOperation();
         activeGameBuild = op;
         Context context = getApplicationContext();
         showGameBuildUi(op);
@@ -2219,7 +2240,7 @@ public class LauncherActivity extends Activity {
                 }));
                 built = true;
             } catch (java.util.concurrent.CancellationException e) {
-                // Keep the imported data. Play can retry the build.
+                // Keep the imported data so the player can retry the build.
             } catch (IOException | InterruptedException | SecurityException e) {
                 error = errorMessage(e);
             } finally {
@@ -2241,25 +2262,12 @@ public class LauncherActivity extends Activity {
 
     private void finishGameBuild(GameBuildOperation op) {
         activeGameBuild = null;
-        if (op.result.success() && !op.build.isCancelled()) {
-            if (op.fromSetup) {
-                showSetup();
-                if (setupPage != SetupPage.READY) showPreparationMissing();
-                return;
-            }
-            int rate = selectedFrameRate();
-            if (hasGameData() && GameBuild.find(this, rate) != null) {
-                writeSettingsFile();
-                launchGame(rate);
-                return;
-            }
-            restoreAfterPreparation(false);
-            showPreparationMissing();
-        } else {
-            restoreAfterPreparation(op.fromSetup);
-            if (op.result.error() != null && !op.build.isCancelled()) {
-                showMessage("Could not build Gravity Rush", op.result.error());
-            }
+        showSetup();
+        if (op.build.isCancelled()) return;
+        if (op.result.success()) {
+            if (setupPage != SetupPage.READY) showPreparationMissing();
+        } else if (op.result.error() != null) {
+            showMessage("Could not build Gravity Rush", op.result.error());
         }
     }
 
