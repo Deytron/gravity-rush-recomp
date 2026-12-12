@@ -292,6 +292,7 @@ installed app data.
 | Compiled build ZIP rejected | Use a compatible export or choose **Build on this device**. A save ZIP isn't a compiled build. See [build transfer](#move-a-compiled-build-to-another-android-device). |
 | Stutter, low frame rate, or flicker | Try **30 fps** and the **System driver**, with the overlay off. If it's still slow, lower the internal resolution. Change one setting at a time. Leave advanced troubleshooting settings at their defaults. |
 | In-game menu is missing | See [how to open the menu on your version](#open-the-in-game-menu). If on-screen controls are hidden in 0.4.0, use **Back**. |
+| Game text is in the wrong language | In an Android build from current source, open **App & help → Game language**, select a language, then quit and relaunch the game. The published bootstrap 0.4.0 APK does not have this picker. **Device language** follows Android's primary locale and falls back to US English if the game does not support it. Leave the imported `args.txt` unchanged. An advanced `GR_LANG` override in `gr_env.txt` takes precedence over the launcher. |
 | Continue doesn't load imported progress | Follow the [save transfer guide](#import-and-export-saves) and keep the original backup. Report where it came from and whether the importer offered a checkpoint choice. |
 | Can't find a shared log or CSV | **0.4.0** saves a copy in **Downloads → Gravity Rush Diagnostics**. On **0.3.9**, sharing hands the file to another app; it doesn't write to Downloads by itself. If one target fails, try another and confirm the file arrived. |
 

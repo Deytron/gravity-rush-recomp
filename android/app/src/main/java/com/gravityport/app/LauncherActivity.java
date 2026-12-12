@@ -66,6 +66,7 @@ public class LauncherActivity extends Activity {
     private static final String P_SETUP_COMPLETE = "setup_complete";
     static final String P_SKIP = "skip_launcher";
     private static final String P_SKIP_STARTUP_SPLASHES = "skip_startup_splashes";
+    private static final String P_GAME_LANGUAGE = "game_language";
     static final String P_TOUCH = "touch_controls";        // "auto" | "on" | "off"
     static final String P_TILT = "slide_tilt_deg";         // gravity slide: roll (degrees) injected at full left-stick while L2+R2 are held
     static final String P_STEER = "slide_steer_pct";       // gravity slide stick steering: finger travel, % of panel width (0 = off)
@@ -865,6 +866,7 @@ public class LauncherActivity extends Activity {
 
         col = settingsPanel(pages);
         LinearLayout app = col;
+        addGameLanguageSettings(card(app));
         if (CHECK_RELEASE_UPDATES) {
             LinearLayout updates = card(app);
             updates.addView(section("Updates"));
@@ -886,6 +888,52 @@ public class LauncherActivity extends Activity {
         refreshBuildTransferButtons();
         root.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(root);
+    }
+
+    // Localizations selected by the Americas startup branch of PCSA00011.
+    private enum GameLanguage {
+        DEVICE(-1, "Device language"),
+        ENGLISH(1, "English (US)"),
+        FRENCH(2, "Français"),
+        SPANISH(3, "Español"),
+        PORTUGUESE_BR(17, "Português (Brasil)");
+
+        final int vitaId;
+        final String label;
+
+        GameLanguage(int vitaId, String label) {
+            this.vitaId = vitaId;
+            this.label = label;
+        }
+    }
+
+    private GameLanguage selectedGameLanguage() {
+        int saved = prefs.getInt(P_GAME_LANGUAGE, GameLanguage.DEVICE.vitaId);
+        for (GameLanguage language : GameLanguage.values()) {
+            if (language.vitaId == saved) return language;
+        }
+        return GameLanguage.DEVICE;
+    }
+
+    private void addGameLanguageSettings(LinearLayout col) {
+        col.addView(section("Game language"));
+        hint(col, "Applies on the next Play. Changes the game's language, not the launcher.");
+        Button button = actionButton(col, selectedGameLanguage().label, false, null);
+        button.setOnClickListener(v -> {
+            GameLanguage[] options = GameLanguage.values();
+            String[] labels = new String[options.length];
+            for (GameLanguage option : options) labels[option.ordinal()] = option.label;
+            new AlertDialog.Builder(this)
+                    .setTitle("Game language")
+                    .setSingleChoiceItems(labels, selectedGameLanguage().ordinal(), (dialog, which) -> {
+                        GameLanguage next = options[which];
+                        prefs.edit().putInt(P_GAME_LANGUAGE, next.vitaId).apply();
+                        button.setText(next.label);
+                        dialog.dismiss();
+                    })
+                    .setNegativeButton(R.string.menu_cancel, null)
+                    .show();
+        });
     }
 
     private void addDiagnosticsSettings(LinearLayout diagnostics) {
@@ -1285,6 +1333,10 @@ public class LauncherActivity extends Activity {
             sb.append("GR_ASPECT=").append(asp).append('\n');
         }
         sb.append("GR_FRAMERATE=").append(selectedFrameRate()).append('\n');
+        GameLanguage language = selectedGameLanguage();
+        if (language != GameLanguage.DEVICE) {
+            sb.append("GR_LANG=").append(language.vitaId).append('\n');
+        }
         sb.append("GR_SKIP_STARTUP_SPLASHES=").append(prefs.getBoolean(P_SKIP_STARTUP_SPLASHES, false) ? 1 : 0).append('\n');
         if (prefs.getBoolean(P_PERF, false)) {
             sb.append("GXM_PROFILE=1\n");
