@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **App & help → Game language** follows Android's primary language by default.
+  If the game doesn't support that language, it uses US English. You can choose
+  US English, French, Spanish, or Brazilian Portuguese for the next launch.
+  This changes the game's language, not the launcher.
 - **Graphics → Startup → Skip startup screens** skips the health warning and
   Sony Computer Entertainment logo and hides the Japan Studio logo. It is off
   by default. The apple scene and story cutscenes still play.
