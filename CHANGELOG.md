@@ -7,10 +7,10 @@
 Android version code: `14`.
 
 Install over the existing bootstrap to keep your imported game files, saves,
-settings, and drivers. Don't uninstall or clear app data. An update may prompt
-you to prepare the game again. A shader refresh is expected from 0.4.0, with
-compatible game code reused. If prompted, choose **Build on this device** or
-import a compiled ZIP made for the new APK. See the [upgrade guide](BUILD.md#update-in-place).
+settings, and drivers. Don't uninstall or clear app data. Upgrading from
+0.4.0 requires preparing game code and shaders again because the bundled
+build tools changed. Choose **Build on this device** or **Import compiled
+build ZIP** with a ZIP made for 0.4.1. See the [upgrade guide](BUILD.md#update-in-place).
 
 - If the installed build is missing or incompatible, the launcher opens
   **Prepare game**, even with **Go straight to the game** enabled. Build or
