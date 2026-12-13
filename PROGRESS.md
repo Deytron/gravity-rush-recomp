@@ -55,10 +55,22 @@ checked against the Termux package index. Both are bundled Python dependencies.
 Comparing the signed APKs confirmed that both cache keys changed from 0.4.0
 and the guest ABI stayed the same.
 
-No device was connected for release QA. Before publishing, test a cold first
-Play and a signed update over 0.4.0 with launcher skipping on. Check the
-rebuild prompt, rotation, save loading, game language, and startup skip.
-See the [release checklist](BUILD.md#release-checks-and-ci).
+On a Retroid Pocket 6 running Android 13, the signed 0.4.1 APK installed over
+0.4.0 without clearing data. With **Go straight to the game** enabled, it
+opened **Prepare game**. The launcher rebuilt game code and shaders in
+airplane mode and opened **Ready to play**. Both the Controls tab and
+**Ready to play** survived activity recreation triggered by a font-size
+change.
+
+First Play on the rebuilt cache showed **Toca la manzana** with Spanish
+selected. The runtime logged all three startup splash changes and the active
+Turnip driver. It reported `fps=60` and averaged 60.0 presented FPS in
+several 10-second samples during the opening. A second Play reused the cache
+and showed the health warning with startup skipping off.
+
+The imported game files remained in place. This installation had no checkpoint
+before the update, so it did not test loading an existing save. Injected touch
+did not advance the apple scene.
 
 ## Bootstrap 0.4.0
 
