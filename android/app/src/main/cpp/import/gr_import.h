@@ -1,6 +1,6 @@
-/* Game importer: PS Vita .pkg + license (zRIF / rif / work.bin) -> <files>/ux0/app/PCSA00011 + <files>/eboot.bin.elf.
+/* Game importer: PS Vita .pkg + license (zRIF / rif / work.bin) -> <files>/ux0/app/<title id> + <files>/eboot.bin.elf.
  * Pure C, streaming (the PKG is never loaded into memory). Used by the Android app (JNI, libgrimport.so) and by the
- * desktop test harness (tools/import_test.c). */
+ * desktop test harness (tools/import_test.c). Supports PCSA00011 (US, 01.01) and PCSF00024 (EU, 01.00). */
 #ifndef GR_IMPORT_H
 #define GR_IMPORT_H
 #include <stddef.h>
@@ -10,8 +10,7 @@
 extern "C" {
 #endif
 
-#define GR_TITLE_ID "PCSA00011"
-#define GR_IMPORT_MARKER "import_complete.txt"   /* in <files>, written last */
+#define GR_IMPORT_MARKER "import_complete.txt"   /* in <files>, written last; carries title= and version= */
 
 /* random-access source of the .pkg (SAF file descriptor on Android, FILE* on the desktop) */
 typedef struct {

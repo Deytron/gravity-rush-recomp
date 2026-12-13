@@ -1,4 +1,6 @@
-/* PS Vita .pkg importer for Gravity Rush (PCSA00011).
+/* PS Vita .pkg importer for Gravity Rush: PCSA00011 (US, 01.01) and PCSF00024 (EU, 01.00).
+ * Both titles ship the same decrypted ELF; the package's SFO TITLE_ID (or content id) selects the
+ * supported entry and the game data lands in <files>/ux0/app/<title id>.
  *
  * Own implementation written from the file-format descriptions (PKG container: AES-128-CTR with the package key;
  * sce_pfs "gamedata" layer: files.db / unicv.db with per-sector AES-CBC; SCE SELF with NPDRM segments; RIF/zRIF
@@ -11,7 +13,7 @@
  *      (fails early, before the big extraction, if this is a different game version)
  *   4. pass 2: extract everything else; PFS-decrypt every encrypted file in place; drop files that are not part of the
  *      game image (sce_pfs, sce_sys/package, ...)
- *   5. commit: staging dir -> <files>/ux0/app/PCSA00011, eboot.bin.elf, marker file.
+ *   5. commit: staging dir -> <files>/ux0/app/<title id>, eboot.bin.elf, marker file.
  */
 #include "gr_import.h"
 #include "gr_crypto.h"
@@ -36,7 +38,14 @@ static int gr_fseek(FILE *f, int64_t off, int whence) { return fseeko(f, (off_t)
 #endif
 
 #define EXPECTED_ELF_SHA256_HEX "e73b0aaa69ac389c2c51811e2d447812b38bc36d3e406f388f6fcb636aada325"
-#define EXPECTED_VERSION_TEXT "01.01"
+
+/* Supported titles: both ship the same ELF (EXPECTED_ELF_SHA256_HEX above). The package SFO
+ * TITLE_ID must match an entry; the content id is a fallback when the SFO lacks TITLE_ID. */
+typedef struct { const char *title_id; const char *version; } GrTitle;
+static const GrTitle supported_titles[] = {
+    {"PCSA00011", "01.01"},   /* US */
+    {"PCSF00024", "01.00"},   /* EU */
+};
 #define CHUNK (1u << 20)
 #define PFS_SECTOR 0x8000u
 #define PAGE 0x400u
@@ -118,10 +127,11 @@ typedef struct {
     GrAes pkg_aes;
     char content_id[0x31];
     char sfo_title[32], sfo_ver[16], sfo_appver[16];
+    const GrTitle *title;   /* set by pkg_open from the SFO TITLE_ID */
     uint64_t extract_total, extract_done;
     /* paths */
     char stage_root[1024];   /* <dest>/import_tmp */
-    char stage[1024];        /* <dest>/import_tmp/PCSA00011 */
+    char stage[1024];        /* <dest>/import_tmp/<title id> */
     char elf_tmp[1100];
     StrVec files;            /* relative paths that were extracted */
     /* pfs */
@@ -283,10 +293,26 @@ static int pkg_open(Ctx *c) {
         }
         free(sfo);
     }
-    if (c->sfo_title[0] && strcmp(c->sfo_title, GR_TITLE_ID))
-        return fail(c, GR_ERR_WRONG_GAME, "This package is %s, not Gravity Rush (%s). This build supports %s only.", c->sfo_title, GR_TITLE_ID, GR_TITLE_ID);
-    if (!strstr(c->content_id, GR_TITLE_ID))
-        return fail(c, GR_ERR_WRONG_GAME, "This package (%s) is not Gravity Rush (%s). This build supports %s only.", c->content_id, GR_TITLE_ID, GR_TITLE_ID);
+    {
+        const GrTitle *t = NULL;
+        const size_t ntitles = sizeof supported_titles / sizeof supported_titles[0];
+        if (c->sfo_title[0]) {
+            for (size_t i = 0; i < ntitles; i++)
+                if (!strcmp(c->sfo_title, supported_titles[i].title_id)) { t = &supported_titles[i]; break; }
+            if (!t)
+                return fail(c, GR_ERR_WRONG_GAME,
+                            "This package is %s, not Gravity Rush. This build supports %s and %s only.",
+                            c->sfo_title, supported_titles[0].title_id, supported_titles[ntitles - 1].title_id);
+        } else {
+            for (size_t i = 0; i < ntitles; i++)
+                if (strstr(c->content_id, supported_titles[i].title_id)) { t = &supported_titles[i]; break; }
+            if (!t)
+                return fail(c, GR_ERR_WRONG_GAME,
+                            "This package (%s) is not Gravity Rush. This build supports %s and %s only.",
+                            c->content_id, supported_titles[0].title_id, supported_titles[ntitles - 1].title_id);
+        }
+        c->title = t;
+    }
     if (strcmp(c->content_id, c->lic_cid))
         return fail(c, GR_ERR_LICENSE, "The license does not belong to this package (license %s, package %s).", c->lic_cid, c->content_id);
     return 0;
@@ -728,13 +754,13 @@ int gr_import_run(const GrImportParams *p, char *msg, size_t msg_cap) {
     if (!p || !p->src.read || !p->dest_root || !*p->dest_root) { rc = fail(c, GR_ERR_PARAM, "Bad parameters."); goto cleanup; }
     if (!p->keys) { rc = fail(c, GR_ERR_NOKEYS, "No Vita decryption keys supplied."); goto cleanup; }
     snprintf(c->stage_root, sizeof c->stage_root, "%s/import_tmp", p->dest_root);
-    snprintf(c->stage, sizeof c->stage, "%s/import_tmp/%s", p->dest_root, GR_TITLE_ID);
     snprintf(c->elf_tmp, sizeof c->elf_tmp, "%s/eboot.bin.elf.tmp", p->dest_root);
     snprintf(marker_tmp, sizeof marker_tmp, "%s/%s.tmp", p->dest_root, GR_IMPORT_MARKER);
 
     if (report(c, GR_PH_PREPARE, 0, 1, "license")) { rc = fail(c, GR_ERR_CANCELLED, "Cancelled."); goto cleanup; }
     if ((rc = license_load(c))) goto cleanup;
     if ((rc = pkg_open(c))) goto cleanup;
+    snprintf(c->stage, sizeof c->stage, "%s/import_tmp/%s", p->dest_root, c->title->title_id);
     remove_tree(c->stage_root);
     if (mkdir_p(c->stage)) { rc = fail(c, GR_ERR_IO, "Cannot create the import folder inside the app storage."); goto cleanup; }
 
@@ -760,8 +786,10 @@ int gr_import_run(const GrImportParams *p, char *msg, size_t msg_cap) {
         GrSha256 sh; uint8_t dg[32]; char hx[65];
         gr_sha256_init(&sh); gr_sha256_update(&sh, elf, elf_len); gr_sha256_final(&sh, dg); hex(dg, 32, hx);
         if (strcmp(hx, EXPECTED_ELF_SHA256_HEX)) {
-            rc = fail(c, GR_ERR_WRONG_VERSION, "This build supports %s version %s only. The package you picked is a different version or region (version %s).",
-                      GR_TITLE_ID, EXPECTED_VERSION_TEXT, c->sfo_ver[0] ? c->sfo_ver : (c->sfo_appver[0] ? c->sfo_appver : "unknown"));
+            rc = fail(c, GR_ERR_WRONG_VERSION, "This build supports %s (%s) and %s (%s) only. The package you picked is a different version or region (version %s).",
+                      supported_titles[0].title_id, supported_titles[0].version,
+                      supported_titles[1].title_id, supported_titles[1].version,
+                      c->sfo_ver[0] ? c->sfo_ver : (c->sfo_appver[0] ? c->sfo_appver : "unknown"));
             goto cleanup;
         }
         FILE *f = fopen(c->elf_tmp, "wb");
@@ -801,7 +829,7 @@ int gr_import_run(const GrImportParams *p, char *msg, size_t msg_cap) {
     {
         char final_app[1100], final_parent[1100], final_elf[1100], marker[1100];
         snprintf(final_parent, sizeof final_parent, "%s/ux0/app", p->dest_root);
-        snprintf(final_app, sizeof final_app, "%s/ux0/app/%s", p->dest_root, GR_TITLE_ID);
+        snprintf(final_app, sizeof final_app, "%s/ux0/app/%s", p->dest_root, c->title->title_id);
         snprintf(final_elf, sizeof final_elf, "%s/eboot.bin.elf", p->dest_root);
         snprintf(marker, sizeof marker, "%s/%s", p->dest_root, GR_IMPORT_MARKER);
         remove(marker);
@@ -812,7 +840,10 @@ int gr_import_run(const GrImportParams *p, char *msg, size_t msg_cap) {
         if (rename(c->elf_tmp, final_elf)) { rc = fail(c, GR_ERR_IO, "Cannot move eboot.bin.elf into place."); goto cleanup; }
         FILE *mf = fopen(marker_tmp, "w");
         if (mf) {
-            fprintf(mf, "title=%s\nversion=%s\nelf_sha256=%s\n", GR_TITLE_ID, EXPECTED_VERSION_TEXT, EXPECTED_ELF_SHA256_HEX);
+            fprintf(mf, "title=%s\nversion=%s\nelf_sha256=%s\n",
+                    c->title->title_id,
+                    c->sfo_ver[0] ? c->sfo_ver : c->title->version,
+                    EXPECTED_ELF_SHA256_HEX);
             fclose(mf);
             remove(marker);
             rename(marker_tmp, marker);
@@ -834,11 +865,38 @@ cleanup:
     return rc;
 }
 
+/* Reads the title= line of the import marker. Returns 1 with a NUL-terminated title in out on
+ * success, 0 when the marker is absent, and -1 when it holds no usable title. */
+static int marker_title(const char *root, char *out, size_t cap) {
+    char a[1200];
+    snprintf(a, sizeof a, "%s/%s", root, GR_IMPORT_MARKER);
+    FILE *f = fopen(a, "r");
+    if (!f) return 0;
+    char line[512];
+    int rc = -1;
+    while (fgets(line, sizeof line, f)) {
+        if (strncmp(line, "title=", 6)) continue;
+        size_t n = strlen(line) - 6;
+        while (n && (line[6 + n - 1] == '\n' || line[6 + n - 1] == '\r')) n--;
+        if (n && n < cap) {
+            memcpy(out, line + 6, n);
+            out[n] = '\0';
+            rc = 1;
+        }
+        break;
+    }
+    fclose(f);
+    return rc;
+}
+
 int gr_import_is_complete(const char *root) {
-    char a[1200], b[1200], m[1200];
+    char a[1200], b[1200], m[1200], title[32];
     snprintf(a, sizeof a, "%s/%s", root, GR_IMPORT_MARKER);
     snprintf(b, sizeof b, "%s/eboot.bin.elf", root);
-    snprintf(m, sizeof m, "%s/ux0/app/%s/Gravite.psarc", root, GR_TITLE_ID);
+    if (marker_title(root, title, sizeof title) == 1)
+        snprintf(m, sizeof m, "%s/ux0/app/%s/Gravite.psarc", root, title);
+    else
+        snprintf(m, sizeof m, "%s/ux0/app/%s/Gravite.psarc", root, supported_titles[0].title_id);
     return is_file_path(a) && is_file_path(b) && is_file_path(m);
 }
 
@@ -846,7 +904,10 @@ int gr_import_delete_game(const char *root) {
     char p[1200];
     snprintf(p, sizeof p, "%s/%s", root, GR_IMPORT_MARKER); remove(p);
     snprintf(p, sizeof p, "%s/eboot.bin.elf", root); remove(p);
-    snprintf(p, sizeof p, "%s/ux0/app/%s", root, GR_TITLE_ID); remove_tree(p);
+    for (size_t i = 0; i < sizeof supported_titles / sizeof supported_titles[0]; i++) {
+        snprintf(p, sizeof p, "%s/ux0/app/%s", root, supported_titles[i].title_id);
+        remove_tree(p);
+    }
     snprintf(p, sizeof p, "%s/import_tmp", root); remove_tree(p);
     return path_exists(p) ? -1 : 0;
 }

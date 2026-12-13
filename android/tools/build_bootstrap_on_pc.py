@@ -18,8 +18,14 @@ import time
 from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
 
 DUMP_FILES = {
-    'Gravite.psarc': (1478434880, '0aa2d2cfa44853a10553b2bf47bd3e43f1685de480adf3fa4eb8299d9bda0bcf'),
-    'args.txt': (12, '339bfd40348ea38ec0c0d3450b6f37dbd260b2251c28024162485ea2677d1fa2'),
+    'PCSA00011': {   # US, 01.01
+        'Gravite.psarc': (1478434880, '0aa2d2cfa44853a10553b2bf47bd3e43f1685de480adf3fa4eb8299d9bda0bcf'),
+        'args.txt': (12, '339bfd40348ea38ec0c0d3450b6f37dbd260b2251c28024162485ea2677d1fa2'),
+    },
+    'PCSF00024': {   # EU, 01.00
+        'Gravite.psarc': (1478770752, 'e65cb9bac917e6254fbff9a786664e4555c9f4b40049ee8c251c686a2acba498'),
+        'args.txt': (12, '4800356d1407e1f72f6a7cfafc133ffa8f2926664c7065576bb9f9e299227df1'),
+    },
 }
 SAVE_ICONS = ('icon', 'icon_autosave', 'icon_empty', 'screenshot_overlay')
 TOOLS = {'clang': 'libgr_clang.so', 'lld': 'libgr_lld.so', 'glslang': 'libgr_glslang.so'}
@@ -69,18 +75,21 @@ def dump_files(args, scratch, elf_hash):
         subprocess.run([required_tool('cc'), '-O2', '-DGR_IMPORT_USER_KEYS', '-I', source, '-o', importer,
                         ANDROID / 'tools/import_test.c', source / 'gr_import.c', source / 'gr_crypto.c'], check=True)
         subprocess.run([importer, args.pkg, args.work_bin, package_root, args.keys], check=True)
-        dump = package_root / 'ux0/app/PCSA00011'
+        dump = next(package_root.glob('ux0/app/*'), None)
+        if dump is None:
+            raise ValueError('the importer did not produce a game folder')
         elf = package_root / 'eboot.bin.elf'
     else:
         dump = args.dump
         elf = dump / 'eboot.bin.elf'
     if digest(elf) != elf_hash:
         raise ValueError('eboot.bin.elf does not match the APK’s supported game build')
-    for name, (size, expected) in DUMP_FILES.items():
-        path = dump / name
-        if path.stat().st_size != size or digest(path) != expected:
-            raise ValueError(f'{name} does not match the supported PCSA00011 01.01 dump')
-    files = {name: dump / name for name in DUMP_FILES}
+    spec = next((spec for spec in DUMP_FILES.values()
+                 if all((dump / name).stat().st_size == size and digest(dump / name) == expected
+                        for name, (size, expected) in spec.items())), None)
+    if spec is None:
+        raise ValueError('the dump does not match the supported PCSA00011 01.01 or PCSF00024 01.00 package')
+    files = {name: dump / name for name in spec}
     files['eboot.bin.elf'] = elf
     for stem in SAVE_ICONS:
         name = f'sysdata/{stem}.png'
@@ -150,7 +159,7 @@ def main():
     parser.add_argument('--apk', type=Path, required=True, help='Trusted ARM64 bootstrap APK matching the phone')
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument('--dump', type=Path, help='Directory with the original decrypted dump files')
-    source.add_argument('--pkg', type=Path, help='Owned PCSA00011 01.01 package')
+    source.add_argument('--pkg', type=Path, help='Owned PCSA00011 01.01 or PCSF00024 01.00 package')
     parser.add_argument('--work-bin', type=Path, help='Matching work.bin for --pkg')
     parser.add_argument('--keys', type=Path, help='Private Vita import .grkeys bundle for --pkg')
     parser.add_argument('--out', type=Path, required=True, help='New private output directory')

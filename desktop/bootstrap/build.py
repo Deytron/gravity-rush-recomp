@@ -79,26 +79,48 @@ def stamp(path):
 
 def verify_dump(dump, expected, archive_receipt):
     status('Checking decrypted game files…')
+    titles = expected['titles']
+    elf = expected['eboot.bin.elf']
+    path = dump / 'eboot.bin.elf'
+    if not path.is_file():
+        raise ValueError('Select the folder containing the decrypted eboot.bin.elf.')
+    before = stamp(path)
+    sha256 = digest(path)
+    check_cancelled()
+    if before != stamp(path):
+        raise ValueError('eboot.bin.elf changed during verification. Try again when the copy is complete.')
+    if sha256 != elf['sha256']:
+        raise ValueError('eboot.bin.elf does not match Gravity Rush PCSA00011 v01.01 or PCSF00024 v01.00.')
+    for title, spec in titles.items():
+        try:
+            verify_title_files(dump, spec, archive_receipt, title)
+            return
+        except ValueError:
+            continue
+    raise ValueError('Select a folder with the decrypted Gravity Rush PCSA00011 v01.01 or PCSF00024 v01.00 files.')
+
+
+def verify_title_files(dump, spec, archive_receipt, title):
     try:
         archive = read_json(archive_receipt)
     except (FileNotFoundError, ValueError):
         archive = None
-    for name, spec in expected.items():
+    for name, file_spec in spec.items():
         path = dump / name
         if not path.is_file():
             raise ValueError(f'Select the folder containing the decrypted {name}.')
         before = stamp(path)
-        if 'size' in spec and before[2] != spec['size']:
-            raise ValueError(f'{name} does not match Gravity Rush PCSA00011 v01.01.')
-        record = {'path': str(path), 'stamp': before, 'sha256': spec['sha256']}
+        if 'size' in file_spec and before[2] != file_spec['size']:
+            raise ValueError(f'{name} does not match Gravity Rush {title} dump.')
+        record = {'path': str(path), 'stamp': before, 'sha256': file_spec['sha256']}
         if name == 'Gravite.psarc' and archive == record:
             continue
         sha256 = digest(path)
         check_cancelled()
         if before != stamp(path):
             raise ValueError(f'{name} changed during verification. Try again when the copy is complete.')
-        if sha256 != spec['sha256']:
-            raise ValueError(f'{name} does not match Gravity Rush PCSA00011 v01.01.')
+        if sha256 != file_spec['sha256']:
+            raise ValueError(f'{name} does not match Gravity Rush {title} dump.')
         if name == 'Gravite.psarc':
             write_json_atomic(archive_receipt, record)
 
@@ -255,7 +277,7 @@ def import_package(args, state, payload, sdk, env, log):
         stage.mkdir()
         run('Decrypt and verify the package', [importer, pkg, license_path, stage, keys],
             cwd=work, env=env, log=log, progress=import_progress)
-        game = stage / 'ux0/app/PCSA00011'
+        game, = stage.glob('ux0/app/*')
         (stage / 'eboot.bin.elf').rename(game / 'eboot.bin.elf')
         candidate_receipt = work / 'verified-archive.json'
         verify_dump(game, payload['dump'], candidate_receipt)

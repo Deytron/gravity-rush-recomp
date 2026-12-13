@@ -20,7 +20,9 @@ import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-/** Imports the supported decrypted app data without a license or any decryption keys. */
+/** Imports the supported decrypted app data without a license or any decryption keys.
+ *  PCSA00011 (US, 01.01) and PCSF00024 (EU, 01.00) share the same eboot ELF; the archive and
+ *  args.txt fingerprints select the title. */
 final class DecryptedDump {
     static final String DIRECTORY = "decrypted-game";
     static final String PACKAGE_STAGE_PREFIX = "pkg-import-";
@@ -28,9 +30,12 @@ final class DecryptedDump {
     private static final String ARCHIVE = "Gravite.psarc";
     private static final String ARCHIVE_SHA256 = "0aa2d2cfa44853a10553b2bf47bd3e43f1685de480adf3fa4eb8299d9bda0bcf";
     private static final long ARCHIVE_SIZE = 1478434880L;
+    private static final String EU_ARCHIVE_SHA256 = "e65cb9bac917e6254fbff9a786664e4555c9f4b40049ee8c251c686a2acba498";
+    private static final long EU_ARCHIVE_SIZE = 1478770752L;
     private static final String ARGS = "args.txt";
     private static final String ARGS_SHA256 = "339bfd40348ea38ec0c0d3450b6f37dbd260b2251c28024162485ea2677d1fa2";
     private static final long ARGS_SIZE = 12;
+    private static final String EU_ARGS_SHA256 = "4800356d1407e1f72f6a7cfafc133ffa8f2926664c7065576bb9f9e299227df1";
 
     static boolean isInstalled(Path root) {
         Path dir = root.resolve(DIRECTORY);
@@ -58,7 +63,8 @@ final class DecryptedDump {
                         name.matches("sysdata/(icon|icon_autosave|icon_empty|screenshot_overlay)\\.png"))) {
                     throw new IOException("Unexpected ZIP entry. Put eboot.bin.elf, Gravite.psarc, and args.txt at the ZIP root.");
                 }
-                long limit = name.equals(ARCHIVE) ? ARCHIVE_SIZE : name.equals(ARGS) ? ARGS_SIZE : 8L * 1024 * 1024;
+                long limit = name.equals(ARCHIVE) ? Math.max(ARCHIVE_SIZE, EU_ARCHIVE_SIZE) :
+                        name.equals(ARGS) ? ARGS_SIZE : 8L * 1024 * 1024;
                 if (entry.getSize() > limit) throw new IOException(name + " is too large.");
                 Path target = staging.resolve(name);
                 Files.createDirectories(target.getParent());
@@ -73,7 +79,7 @@ final class DecryptedDump {
                         digest.update(buffer, 0, n);
                         out.write(buffer, 0, n);
                         if (name.equals(ARCHIVE)) {
-                            int percent = (int) (size * 100 / ARCHIVE_SIZE);
+                            int percent = (int) (size * 100 / Math.max(ARCHIVE_SIZE, EU_ARCHIVE_SIZE));
                             if (percent != lastPercent) {
                                 lastPercent = percent;
                                 progress.accept("Copying Gravite.psarc… " + percent + "%");
@@ -81,10 +87,19 @@ final class DecryptedDump {
                         }
                     }
                 }
-                String expected = name.equals(ELF) ? elfSha256 : name.equals(ARCHIVE) ? ARCHIVE_SHA256 :
-                        name.equals(ARGS) ? ARGS_SHA256 : null;
-                if (expected != null && !expected.equals(hex(digest.digest()))) {
-                    throw new IOException(name + " does not match the supported decrypted PCSA00011 01.01 dump.");
+                String got = hex(digest.digest());
+                boolean ok;
+                if (name.equals(ELF)) {
+                    ok = elfSha256.equals(got);
+                } else if (name.equals(ARCHIVE)) {
+                    ok = ARCHIVE_SHA256.equals(got) || EU_ARCHIVE_SHA256.equals(got);
+                } else if (name.equals(ARGS)) {
+                    ok = ARGS_SHA256.equals(got) || EU_ARGS_SHA256.equals(got);
+                } else {
+                    ok = true;
+                }
+                if (!ok) {
+                    throw new IOException(name + " does not match the supported decrypted PCSA00011 (01.01) or PCSF00024 (01.00) dump.");
                 }
             }
             if (!seen.contains(ELF) || !seen.contains(ARCHIVE) || !seen.contains(ARGS)) {
@@ -110,20 +125,54 @@ final class DecryptedDump {
 
     static synchronized void publishPackage(Path root, Path staging, BooleanSupplier cancelled,
                                             Consumer<String> progress) throws IOException {
-        Path app = staging.resolve("ux0/app/PCSA00011");
+        Path appDir = staging.resolve("ux0/app");
+        Path marker = staging.resolve("import_complete.txt");
+        String title = markerTitle(marker);
+        Path app;
+        if (title != null) {
+            app = appDir.resolve(title);
+        } else {
+            try (java.nio.file.DirectoryStream<Path> kids = Files.newDirectoryStream(appDir)) {
+                app = null;
+                for (Path kid : kids) {
+                    if (app != null) throw new IOException("The staged import has more than one game folder.");
+                    app = kid;
+                }
+            }
+            if (app == null) throw new IOException("The staged import has no game folder.");
+        }
         Path dest = root.resolve(DIRECTORY);
         if (isInstalled(root)) throw new IOException("Delete the current dump before importing another one.");
         progress.accept("Verifying the extracted game…");
-        verifyFile(app.resolve(ARCHIVE), ARCHIVE_SIZE, ARCHIVE_SHA256, cancelled);
-        verifyFile(app.resolve(ARGS), ARGS_SIZE, ARGS_SHA256, cancelled);
+        verifyFile(app.resolve(ARCHIVE), cancelled);
+        verifyFile(app.resolve(ARGS), cancelled);
         Files.move(staging.resolve(ELF), app.resolve(ELF));
         checkCancelled(cancelled);
         remove(dest);
         Files.move(app, dest, StandardCopyOption.ATOMIC_MOVE);
     }
 
-    private static void verifyFile(Path path, long size, String hash, BooleanSupplier cancelled) throws IOException {
-        if (Files.isRegularFile(path) && Files.size(path) == size) {
+    private static String markerTitle(Path marker) throws IOException {
+        if (!Files.isRegularFile(marker)) return null;
+        try (java.io.BufferedReader in = Files.newBufferedReader(marker)) {
+            String line;
+            while ((line = in.readLine()) != null) {
+                if (line.startsWith("title=")) return line.substring(6).trim();
+            }
+        }
+        return null;
+    }
+
+    private static void verifyFile(Path path, BooleanSupplier cancelled) throws IOException {
+        boolean archive = ARCHIVE.equals(path.getFileName().toString());
+        String want = archive ? ARCHIVE_SHA256 : ARGS_SHA256;
+        String wantEu = archive ? EU_ARCHIVE_SHA256 : EU_ARGS_SHA256;
+        if (Files.isRegularFile(path)) {
+            long size = Files.size(path);
+            if ((archive && size != ARCHIVE_SIZE && size != EU_ARCHIVE_SIZE) ||
+                    (!archive && size != ARGS_SIZE)) {
+                throw new IOException(path.getFileName() + " does not match the supported decrypted PCSA00011 (01.01) or PCSF00024 (01.00) dump.");
+            }
             MessageDigest digest = sha256();
             try (InputStream in = Files.newInputStream(path)) {
                 byte[] buf = new byte[64 * 1024];
@@ -132,9 +181,10 @@ final class DecryptedDump {
                     digest.update(buf, 0, n);
                 }
             }
-            if (hash.equals(hex(digest.digest()))) return;
+            String got = hex(digest.digest());
+            if (want.equals(got) || wantEu.equals(got)) return;
         }
-        throw new IOException(path.getFileName() + " does not match the supported decrypted PCSA00011 01.01 dump.");
+        throw new IOException(path.getFileName() + " does not match the supported decrypted PCSA00011 (01.01) or PCSF00024 (01.00) dump.");
     }
 
     private static void checkCancelled(BooleanSupplier cancelled) {

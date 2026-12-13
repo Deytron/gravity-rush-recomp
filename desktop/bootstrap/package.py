@@ -99,10 +99,11 @@ def dump_spec():
     tree = ast.parse((ROOT / PC_BUILDER).read_text())
     statement, = [s for s in tree.body if isinstance(s, ast.Assign)
                   and any(isinstance(t, ast.Name) and t.id == 'DUMP_FILES' for t in s.targets)]
-    files = {name: {'size': size, 'sha256': sha} for name, (size, sha) in ast.literal_eval(statement.value).items()}
+    titles = {title: {name: {'size': size, 'sha256': sha} for name, (size, sha) in files.items()}
+              for title, files in ast.literal_eval(statement.value).items()}
     elf, = re.findall(r'^#define EXPECTED_ELF_SHA256_HEX "([a-f0-9]{64})"$',
                       (ROOT / IMPORTER).read_text(), re.MULTILINE)
-    return {'eboot.bin.elf': {'sha256': elf}, **files}
+    return {'eboot.bin.elf': {'sha256': elf}, 'titles': titles}
 
 
 def vita_sources():

@@ -48,7 +48,7 @@ static pthread_mutex_t g_flock = PTHREAD_MUTEX_INITIALIZER;
 static int g_psarc_filter;
 static int g_skip_startup_splashes;
 
-/* PCSA00011 01.01: return immediately from warning() and sce_logo().
+/* PCSA00011 01.01 and PCSF00024 01.00 share these bytes: return immediately from
  * The Japan Studio logo is a texture in the apple scene; clear only its
  * pixels so the camera, fades and touch prompt still run normally. */
 static const uint8_t lua_return[] = {0x1e, 0x00, 0x80, 0x00};  /* RETURN R0 1 */

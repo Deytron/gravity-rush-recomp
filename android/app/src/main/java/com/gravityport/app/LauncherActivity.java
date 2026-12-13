@@ -913,7 +913,8 @@ public class LauncherActivity extends Activity {
         setContentView(root);
     }
 
-    // Localizations selected by the Americas startup branch of PCSA00011.
+    // Localizations shipped by the US package (PCSA00011); the EU package (PCSF00024) ships
+    // German, en-GB and Italian, which Device language reaches but this picker does not offer.
     private enum GameLanguage {
         DEVICE(-1, "Device language"),
         ENGLISH(1, "English (US)"),
@@ -1036,7 +1037,7 @@ public class LauncherActivity extends Activity {
         if (isLauncherBusy()) return;
         new AlertDialog.Builder(this)
                 .setTitle("Import save")
-                .setMessage("Pick one Gravity Rush savedata folder (usually PCSA00011), or a ZIP of that folder or a port export. The first raw Vita import may download support files. Saves are never uploaded.")
+                .setMessage("Pick one Gravity Rush savedata folder (PCSA00011 or PCSF00024), or a ZIP of that folder or a port export. The first raw Vita import may download support files. Saves are never uploaded.")
                 .setPositiveButton("Folder", (d, w) -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_SAVE_TREE))
                 .setNeutralButton("Zip file", (d, w) -> openPicker(REQ_SAVE_ZIP))
                 .setNegativeButton("Cancel", null).show();
@@ -1467,7 +1468,7 @@ public class LauncherActivity extends Activity {
             col.addView(back);
         }
         TextView note = label("Needs about 4 GB of free space while importing (about 1.6 GB remain afterwards). Importing takes a few minutes; "
-                + "keep the app open and the screen on. Only Gravity Rush (PCSA00011, version 01.01) is supported.", 12, dim);
+                + "keep the app open and the screen on. Only Gravity Rush (PCSA00011 01.01 or PCSF00024 01.00) is supported.", 12, dim);
         note.setPadding(0, dp(16), 0, 0);
         col.addView(note);
         addUpdateButton(col);
@@ -2170,7 +2171,7 @@ public class LauncherActivity extends Activity {
         hero.addView(label("Set up Gravity Rush", 28, Color.WHITE));
         col.addView(hero);
         hint(col, "Import a dump you made from your legally owned PS Vita copy of Gravity Rush. The app does not include or download the game.");
-        hint(col, "Only PCSA00011 version 01.01 is supported. Do not upload or share your dump, license, or compiled builds.");
+        hint(col, "Only PCSA00011 version 01.01 or PCSF00024 version 01.00 is supported. Do not upload or share your dump, license, or compiled builds.");
         LinearLayout dump = card(col);
         dump.addView(section("Decrypted game ZIP"));
         hint(dump, "Your ZIP must contain eboot.bin.elf, Gravite.psarc, and args.txt. No license or Vita keys needed.");

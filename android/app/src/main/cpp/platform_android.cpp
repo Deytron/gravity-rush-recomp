@@ -661,6 +661,29 @@ void gr_platform_recenter_motion(const char *reason) {
            reason ? reason : "manual", ep, rot);
 }
 
+/* Non-bootstrap layout: the importer writes <files>/import_complete.txt (title=, version=, elf_sha256=).
+ * Resolve the game dir from the marker, falling back to the only ux0/app child, then PCSA00011. */
+static bool marker_game_dir(const char *files_dir, char *out, size_t cap) {
+    char marker[1100];
+    snprintf(marker, sizeof marker, "%s/import_complete.txt", files_dir);
+    FILE *f = fopen(marker, "r");
+    if (!f) return false;
+    char line[512];
+    bool found = false;
+    while (fgets(line, sizeof line, f)) {
+        if (strncmp(line, "title=", 6)) continue;
+        size_t n = strlen(line) - 6;
+        while (n && (line[6 + n - 1] == '\n' || line[6 + n - 1] == '\r')) n--;
+        if (n && n < cap) {
+            snprintf(out, cap, "%s/ux0/app/%.*s", files_dir, (int)n, line + 6);
+            found = true;
+        }
+        break;
+    }
+    fclose(f);
+    return found;
+}
+
 void gr_platform_init(struct android_app *app, int sensor_looper_id) {
     g_app = app;
     g_vm = app->activity->vm;
@@ -695,8 +718,8 @@ void gr_platform_init(struct android_app *app, int sensor_looper_id) {
     gr_log_init(log_path);
     if (gr_log_get_fd() >= 0) dup2(gr_log_get_fd(), 2);   /* runtime crash dumps go to stderr */
 
-    /* Layout (same as the Vita's: ux0:app/PCSA00011 is the game):
-     *   <files>/ux0/app/PCSA00011/   game data (Gravite.psarc, sce_sys, ...)  = app0:
+    /* Layout (same as the Vita's: ux0:app/<title id> is the game; PCSA00011 US, PCSF00024 EU):
+     *   <files>/ux0/app/<title id>/   game data (Gravite.psarc, sce_sys, ...)  = app0:
      *   <files>/eboot.bin.elf        decrypted eboot ELF
      *   <files>/shaders/             shadertool output (*.spv / *.json)
      *   <files>/meta/functions.json  optional, names for crash reports
@@ -705,7 +728,8 @@ void gr_platform_init(struct android_app *app, int sensor_looper_id) {
 #ifdef GR_ANDROID_BOOTSTRAP
     snprintf(g_app_root, sizeof(g_app_root), "%s/decrypted-game", g_ext_files_dir);
 #else
-    snprintf(g_app_root, sizeof(g_app_root), "%s/ux0/app/PCSA00011", g_ext_files_dir);
+    if (!marker_game_dir(g_ext_files_dir, g_app_root, sizeof(g_app_root)))
+        snprintf(g_app_root, sizeof(g_app_root), "%s/ux0/app/PCSA00011", g_ext_files_dir);
 #endif
     snprintf(g_save_dir, sizeof(g_save_dir), "%s/save", g_ext_files_dir);
     snprintf(g_ux0_dir, sizeof(g_ux0_dir), "%s/ux0", g_ext_files_dir);
@@ -790,7 +814,7 @@ void gr_platform_init(struct android_app *app, int sensor_looper_id) {
     gr_log(GR_LOG_INFO, "Storage externalFilesDir : %s", g_ext_files_dir);
     gr_log(GR_LOG_INFO, "Storage save dir         : %s", g_save_dir);
     gr_log(GR_LOG_INFO, "Storage ux0 dir          : %s", g_ux0_dir);
-    gr_log(GR_LOG_INFO, "Game data PCSA00011 path : %s (dir=%s, eboot.bin.elf=%s, Gravite.psarc=%s)",
+    gr_log(GR_LOG_INFO, "Game data path           : %s (dir=%s, eboot.bin.elf=%s, Gravite.psarc=%s)",
            g_app_root,
            dir_ok ? "EXISTS" : "MISSING",
            eboot_ok ? "EXISTS" : "MISSING",

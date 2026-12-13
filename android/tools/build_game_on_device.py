@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a guest module and shader cache from an imported PCSA00011 ELF.
+"""Build a guest module and shader cache from an imported PCSA00011 or PCSF00024 ELF.
 
 The caller owns the empty work and unpublished output directories, and may
 publish output only after exit status 0. No build products go into --tools.
@@ -47,7 +47,7 @@ def main():
         with args.elf.open('rb') as elf:
             actual = hashlib.file_digest(elf, 'sha256').hexdigest()
         if actual != (args.tools / 'elf.sha256').read_text(encoding='ascii').strip():
-            raise BuildError('wrong game executable: import Gravity Rush PCSA00011 version 01.01')
+            raise BuildError('wrong game executable: import Gravity Rush PCSA00011 01.01 or PCSF00024 01.00')
         for key in ('PYTHONHOME', 'PYTHONPATH', 'LIBCAPSTONE_PATH'):
             if key in os.environ and not os.environ[key]:
                 raise BuildError(f'empty toolchain path: {key}')
