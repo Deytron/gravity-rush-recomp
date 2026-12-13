@@ -45,10 +45,11 @@ test host at 30 fps. The default showed all three screens. With the option on,
 apple fall. A side-by-side Android preview installed on the Retroid; the
 startup sequence was not replayed on that preview.
 
-The 0.4.1 shader key is expected to differ from 0.4.0 because staging hashes
-the shader contract document. The staged game-code source inputs are unchanged.
-The final APK key comparison, signed update, and on-device checks are still
-pending. Before publishing, test a cold first Play and an update over 0.4.0
+Termux removed the pinned libffi and SQLite packages. Their replacements
+were checked against the Termux package index. Both libraries are dependencies
+of the bundled Python tools, so both cache keys change from 0.4.0. The final
+APK key comparison and on-device checks are still pending.
+Before publishing, test a cold first Play and an update over 0.4.0
 with launcher skipping on. Check the rebuild prompt, rotation, save loading,
 game language, and startup skip on the signed candidate. See the
 [release checklist](BUILD.md#release-checks-and-ci).

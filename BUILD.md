@@ -111,12 +111,10 @@ Choose **Build on this device** or **Import compiled build ZIP**. You can open
 **Launcher settings** without preparing the game. After a successful build,
 press **Play** on **Ready to play**. Rotating the phone keeps the current screen.
 
-When upgrading from **0.4.0** to **0.4.1**, expect a shader refresh with the
-same build tools. The shader cache identity changed, but the game-code inputs
-didn't. **Build on this device** translates the shaders and reuses a compatible
-game library; look for **Updating shaders; reusing the game library**. A
-compiled ZIP from 0.4.0 does not match the new shader key. To prepare the ZIP
-on a PC instead, use the APK you're installing on the phone.
+When upgrading from **0.4.0** to **0.4.1**, the bundled build tools have changed,
+so **Build on this device** rebuilds game code and retranslates shaders. An
+old compiled ZIP does not match both new cache keys. To prepare a compatible
+ZIP on a PC instead, use the 0.4.1 APK there too.
 
 ### Import a decrypted ZIP (no keys)
 
@@ -574,6 +572,9 @@ Public distribution still requires the corresponding source and notices below.
   on their own version tracks. Move the changes into a versioned entry and use
   it for the GitHub draft notes. When the release goes public, add its link
   and publication date. Record actual checks and their limits in [PROGRESS.md](PROGRESS.md).
+- Restage early. If Termux has removed a pinned package, verify its replacement
+  against the repository index and update the lock before building. Changes to
+  a bundled Python dependency can invalidate both game and shader caches.
 - Compare `assets/game-build-keys.json` in the signed candidate and previous APK.
   State in the release notes which parts can be reused. Test a same-signer
   update with **Go straight to the game** on. If either cache key changed, check

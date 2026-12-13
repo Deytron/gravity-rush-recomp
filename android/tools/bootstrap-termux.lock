@@ -9,10 +9,10 @@ f2f145d6135ad4843ac9670153be3e3944dc1e6f1736d46d2306c28f2b86f517  pool/main/liba
 53d0b84a7ba7459024257cb94d5b136fe13ef858567f65a8064b35950799f2ca  pool/main/libc/libc++/libc++_30_aarch64.deb
 6c283eed576b98cc3568f99638156f8588f77d979579d03bef8683d6eb8601e1  pool/main/libc/libcrypt/libcrypt_0.2-6_aarch64.deb
 ac744cb7cd047997da4410ca11d356ca9c952aa474b14a0032414d5677e0fbf1  pool/main/libe/libexpat/libexpat_2.11.0_aarch64.deb
-24e32ef321a2c8969cece066422d94928b1062f8fb4ed44b2e3d55bd85903863  pool/main/libf/libffi/libffi_3.8.2_aarch64.deb
+b02d4d1ce52c70c621f2c550d4b79b465b5ab4b89a0f29719657ccef946de73b  pool/main/libf/libffi/libffi_3.8.3_aarch64.deb
 a1c6323eff4f660e16ae6f5832356444b3269c19a4f61146355a49e7c4be5ed1  pool/main/libi/libiconv/libiconv_1.19.1_aarch64.deb
 5056a73f2645fc9c0759e6f94a1bd6edcf36305acaef58dc685211ced9cc2a02  pool/main/libl/libllvm/libllvm_21.1.8-3_aarch64.deb
-3f6368dbaa1faf4d6edf2844f6312d5eea25ebf1aea5912bd5cf622f7cb0083c  pool/main/libs/libsqlite/libsqlite_3.54.1-2_aarch64.deb
+0c8374c392f60b43eb61437dae1b30d1a45807960a6b80f356a398b6b722ea3a  pool/main/libs/libsqlite/libsqlite_3.55.0_aarch64.deb
 d315861bbcf716cfb088f53cddab9fb6a96430cc66769f79774cc69c2f53bcff  pool/main/libx/libxml2/libxml2_2.15.4-1_aarch64.deb
 6299c8fdff59dcff972f6b444805bcdb211c2bd797a64d2ddb3875e699f30630  pool/main/l/lld/lld_21.1.8-3_aarch64.deb
 f44bbfdc3d42ec0217bffa978309390e59cea5a48a9a83226d4a496c42ad0b99  pool/main/n/ncurses/ncurses_6.6.20260307+really6.5.20250830_aarch64.deb
