@@ -45,14 +45,20 @@ test host at 30 fps. The default showed all three screens. With the option on,
 apple fall. A side-by-side Android preview installed on the Retroid; the
 startup sequence was not replayed on that preview.
 
-Termux removed the pinned libffi and SQLite packages. Their replacements
-were checked against the Termux package index. Both libraries are dependencies
-of the bundled Python tools, so both cache keys change from 0.4.0. The final
-APK key comparison and on-device checks are still pending.
-Before publishing, test a cold first Play and an update over 0.4.0
-with launcher skipping on. Check the rebuild prompt, rotation, save loading,
-game language, and startup skip on the signed candidate. See the
-[release checklist](BUILD.md#release-checks-and-ci).
+The [release build](https://github.com/notquite28/gravity-rush-recomp/actions/runs/49043243959)
+passed payload audits before and after signing, plus the 16 KB alignment
+check. The draft APK is ARM64, version 0.4.1, code 14, non-debuggable, and
+signed with the same certificate as 0.4.0.
+
+Termux removed the pinned libffi and SQLite packages. Their replacements were
+checked against the Termux package index. Both are bundled Python dependencies.
+Comparing the signed APKs confirmed that both cache keys changed from 0.4.0
+and the guest ABI stayed the same.
+
+No device was connected for release QA. Before publishing, test a cold first
+Play and a signed update over 0.4.0 with launcher skipping on. Check the
+rebuild prompt, rotation, save loading, game language, and startup skip.
+See the [release checklist](BUILD.md#release-checks-and-ci).
 
 ## Bootstrap 0.4.0
 
