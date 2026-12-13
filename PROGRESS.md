@@ -47,8 +47,9 @@ startup sequence was not replayed on that preview.
 
 The [release build](https://github.com/notquite28/gravity-rush-recomp/actions/runs/49043243959)
 passed payload audits before and after signing, plus the 16 KB alignment
-check. The draft APK is ARM64, version 0.4.1, code 14, non-debuggable, and
-signed with the same certificate as 0.4.0.
+check. The [published APK](https://github.com/notquite28/gravity-rush-recomp/releases/tag/bootstrap-v0.4.1)
+is ARM64, version 0.4.1, code 14, non-debuggable, and signed with the same
+certificate as 0.4.0.
 
 Termux removed the pinned libffi and SQLite packages. Their replacements were
 checked against the Termux package index. Both are bundled Python dependencies.
@@ -69,8 +70,8 @@ several 10-second samples during the opening. A second Play reused the cache
 and showed the health warning with startup skipping off.
 
 The imported game files remained in place. This installation had no checkpoint
-before the update, so it did not test loading an existing save. Injected touch
-did not advance the apple scene.
+before the update, so it did not test loading an existing save. A physical tap
+advanced the apple scene after injected touch did not.
 
 ## Bootstrap 0.4.0
 

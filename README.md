@@ -91,9 +91,9 @@ save APIs. It does not emulate the Vita CPU while you play.
 ## Status
 
 - Get the published Android APK from [Releases](https://github.com/notquite28/gravity-rush-recomp/releases).
-  See [what changed in 0.4.1](CHANGELOG.md#android-bootstrap-041). Install updates
-  over the existing app with the same signing certificate. Don't uninstall or
-  clear data.
+  See [what changed in 0.4.1](CHANGELOG.md#android-bootstrap-041---2026-12-13).
+  Install updates over the existing app with the same signing certificate.
+  Don't uninstall or clear data.
 - **Windows is experimental and build-from-source only.** Earlier native desktop builds reached the opening and an early tutorial. This fork has no Windows download, and the current revision has not been verified for Windows gameplay. See the [desktop build guide](BUILD.md#manual-generation-and-windows).
 - The [experimental Apple Silicon macOS bootstrap](BUILD.md#macos-bootstrap) has reached gameplay in an unpublished local build. See the [macOS test results](PROGRESS.md#macos-bootstrap-010) for what was tested.
 - The Android bootstrap's 60 fps patch matches the two measured opening camera intervals at 30 fps. Other gameplay and cutscene timing are not covered by [that replay](meta/fps60_status.md).

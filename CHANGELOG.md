@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## Android bootstrap 0.4.1
+## [Android bootstrap 0.4.1](https://github.com/notquite28/gravity-rush-recomp/releases/tag/bootstrap-v0.4.1) - 2026-12-13
 
 Android version code: `14`.
 
