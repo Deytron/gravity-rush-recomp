@@ -17,7 +17,8 @@
 ## Quick start
 
 You need an ARM64 phone with Android 10 or newer and Vulkan 1.1, plus a dump
-from your own PS Vita copy of *Gravity Rush*, PCSA00011 version 01.01.
+from your own PS Vita copy of *Gravity Rush*, PCSA00011 version 01.01 (US) or
+PCSF00024 version 01.00 (EU).
 [The APK does not include the game.](#game-inputs-and-distribution)
 
 ### Phone only: build on the device
@@ -96,7 +97,7 @@ save APIs. It does not emulate the Vita CPU while you play.
   Don't uninstall or clear data.
 - **Windows is experimental and build-from-source only.** Earlier native desktop builds reached the opening and an early tutorial. This fork has no Windows download, and the current revision has not been verified for Windows gameplay. See the [desktop build guide](BUILD.md#manual-generation-and-windows).
 - The [experimental Apple Silicon macOS bootstrap](BUILD.md#macos-bootstrap) has reached gameplay in an unpublished local build. See the [macOS test results](PROGRESS.md#macos-bootstrap-010) for what was tested.
-- The Android bootstrap's 60 fps patch matches the two measured opening camera intervals at 30 fps. Other gameplay and cutscene timing are not covered by [that replay](meta/fps60_status.md).
+- The Android bootstrap's 60 fps patch matches the two measured opening camera intervals at 30 fps, verified on the US package (PCSA00011 01.01) only; the EU package (PCSF00024 01.00) was not replayed. Other gameplay and cutscene timing are not covered by [that replay](meta/fps60_status.md).
 - The bootstrap caches game code and shaders separately. A [Retroid cold build](PROGRESS.md#pc-and-phone-build-times) took 15m 18s with the recipe introduced in 0.3.9. That is one device measurement, not an estimate for every phone.
 
 See [PROGRESS.md](PROGRESS.md) for test results, known limits, and outstanding work.
@@ -110,7 +111,7 @@ See the [Android bootstrap changelog](CHANGELOG.md) for release summaries.
 > shaders. The app does not download the game.
 >
 > You must legally own *Gravity Rush* for PS Vita and make your own dump
-> (PCSA00011 version 01.01). Check the law where you live before dumping or
+> (PCSA00011 version 01.01 or PCSF00024 version 01.00). Check the law where you live before dumping or
 > decrypting the game. Rules on copying and bypassing copy protection vary by
 > jurisdiction. Owning a copy does not automatically authorize either.
 > Keep your dump, license, Vita keys, and compiled build ZIPs private. Do not

@@ -38,33 +38,34 @@ is kept as `gravityport.prev.log`. Share Log (FileProvider + ACTION_SEND), pause
 ## 1. Tester guide (the friend with the Samsung S25+)
 
 NEW (wave 5): **only the APK, no PC, no adb.** You need the APK, the game's own `.pkg` (Vita PSN package of Gravity Rush, PCSA00011
-version 01.01, ~1.5 GB) and its license (a zRIF text string, or the `work.bin` / `.rif` file). Steps:
+version 01.01 or PCSF00024 version 01.00, ~1.5 GB) and its license (a zRIF text string, or the `work.bin` / `.rif` file). Steps:
 1. Install `app-debug-arm64.apk` (installing over an older build keeps data and saves) and open **Gravity Rush**.
 2. Tap **1. Import game (.pkg)** and pick the package with the system file picker (Downloads, SD card, ... no storage permission needed).
 3. License: paste the zRIF text into the box (or tap **Paste**), **or** tap **Pick work.bin / .rif file** (a text file holding the zRIF works too).
 4. Tap **Start import**. A progress bar shows "Copying game files" then "Decrypting game data" (a few minutes; keep the screen on, free space
    needed ~4 GB during the import, ~1.6 GB remain). The `.pkg` can be deleted afterwards.
 5. The launcher now shows **Play** (plus Re-import and Delete game data; saves are kept by Delete).
-Errors are shown in a dialog: "This build supports PCSA00011 version 01.01 only" (other version/region), wrong/mismatching license,
+Errors are shown in a dialog: "This build supports PCSA00011 (01.01) and PCSF00024 (01.00) only" (other version/region), wrong/mismatching license,
 incomplete .pkg, not enough space. A failed or cancelled import cleans up after itself.
 
 The old manual method (adb + `install_and_push.bat`) still works, but is no longer needed: shaders and `functions.json` ship inside the
 APK (`assets/shaders`, `assets/meta/functions.json`, extracted to `<files>/shaders` and `<files>/meta/functions.json` on first start after an
-update), and the importer produces `eboot.bin.elf` + `ux0/app/PCSA00011`.
+update), and the importer produces `eboot.bin.elf` + `ux0/app/PCSA00011` (US) or `ux0/app/PCSF00024` (EU).
 
 ### 1.1 Files and where they go (written by the importer; for reference)
 Everything lives in the app's external files dir `/sdcard/Android/data/com.gravityport.app/files/` (call it `FILES`):
 
 | What | Where | Produced by |
 |---|---|---|
-| game data folder `PCSA00011` (Gravite.psarc, sce_sys, ... 214 files, byte-identical to a Vita3K install) | `FILES/ux0/app/PCSA00011/` | importer |
+| game data folder `PCSA00011` (US) or `PCSF00024` (EU) (Gravite.psarc, sce_sys, ... 214 files, byte-identical to a Vita3K install) | `FILES/ux0/app/<title>/` | importer |
 | decrypted eboot ELF `eboot.bin.elf` (SHA-256 e73b0aaa...a325 is verified) | `FILES/eboot.bin.elf` | importer |
 | marker `import_complete.txt` (written last; launcher shows Play only when marker + elf + Gravite.psarc exist) | `FILES/` | importer |
 | translated shaders (~1235 `*.spv`/`*.json`) | `FILES/shaders/` | APK assets |
 | symbol names for crash reports `functions.json` (optional) | `FILES/meta/functions.json` | APK assets |
 | optional knobs file (see 1.4) | `FILES/gr_env.txt` | user |
 
-What the runtime reads at run time: the eboot ELF (`rt_boot`), `ux0/app/PCSA00011/**` (Gravite.psarc, sce_sys, sce_module, sysdata via fios),
+What the runtime reads at run time: the eboot ELF (`rt_boot`), `ux0/app/<title>/**` (Gravite.psarc, sce_sys, sce_module, sysdata via fios; the active
+title comes from the marker's `title=` line),
 `shaders/`, `meta/functions.json` (only for naming guest functions in crash dumps; absent = fine), `gr_settings.txt`/`gr_env.txt`, plus its own
 writable `save/`, `ux0/`, `pipeline_cache.bin`. Nothing else.
 
@@ -72,13 +73,13 @@ writable `save/`, `ux0/`, `pipeline_cache.bin`. Nothing else.
 `gr_import.c` (+ `gr_crypto.c`: AES-128/256, SHA-1/256, HMAC, inflate with preset dictionary; `jni_import.c`; built as `libgrimport.so`, loaded only
 by the launcher process; `GameImporter.java` + `LauncherActivity` UI). Streaming, never loads the .pkg (SAF file descriptor + `pread`):
 - zRIF = base64 + zlib(preset dictionary) -> 512-byte rif; klicensee = rif[0x50..0x60]; rif content id must equal the pkg content id.
-- PKG: AES-128-CTR (key = AES-ECB(pkg key for key type 2/3/4, iv)), item table, files written into `<files>/import_tmp/PCSA00011`.
+- PKG: AES-128-CTR (key = AES-ECB(pkg key for key type 2/3/4, iv)), item table, files written into `<files>/import_tmp/<title>` (SFO TITLE_ID picks the title).
 - Pass 1 extracts only `sce_pfs/files.db`, `unicv.db`, `eboot.bin`, `param.sfo`, PFS-decrypts the eboot, SELF -> ELF (NPDRM metadata decryption,
   AES-CTR segments, zlib), SHA-256 compared with the baked hash of the eboot the gen code was recompiled from: a different version aborts
-  early with "This build supports PCSA00011 version 01.01 only".
+  early with "This build supports PCSA00011 (01.01) and PCSF00024 (01.00) only."
 - Pass 2 extracts the rest; every encrypted image file is matched to its `unicv.db` signature table (HMAC of the first sector) and decrypted in place
   (per-0x8000-sector AES-CBC with key = AES-dec(contract key, klicensee), tweak/IV from the table's dbseed); files not in `files.db`
-  (sce_pfs, sce_sys/package) are dropped; then the staging dir is renamed to `ux0/app/PCSA00011`, the ELF moved to `eboot.bin.elf`, marker written.
+  (sce_pfs, sce_sys/package) are dropped; then the staging dir is renamed to `ux0/app/<title>`, the ELF moved to `eboot.bin.elf`, marker written.
 - In the private standard build, the importer compiles its key material from `import/keys_private.h` (git-ignored; generate with
   `python android/tools/gen_keys_private.py`, template `keys_example.h`). The bootstrap instead reads a local `.grkeys` bundle or
   prepares one from downloaded Vita3K source files and caches it privately after successful import.
@@ -354,7 +355,7 @@ Note: `package_apk.sh` printed "ninja: build log version is too new; starting ov
 - Settings: `GR_SLIDE_TILT_DEG` default **35** (launcher slider "Gravity Slide stick tilt", 0..70, pref `slide_tilt_deg`, 0 = off), `GR_SLIDE_STEER` default **0** (finger-moving alternative kept, slider 0..60 %).
 - **Save import / export** (Launcher -> "Save data"): "Import save (Vita3K / Vita folder or .zip)" opens a dialog -> `ACTION_OPEN_DOCUMENT_TREE` (folder) or `ACTION_OPEN_DOCUMENT` (zip);
   "Export save (zip)" uses `ACTION_CREATE_DOCUMENT` (`gravity_rush_save.zip`, entries `save/data0000.bin`, `save/data0020.bin`, `save/sce_sys/...`). Code: `SaveTransfer.java`.
-  Import: finds the folder holding the save (any depth: the Vita3K `.../savedata/PCSA00011` folder, a parent of it, or the `save` folder of this port, also inside a zip), copies ONLY
+  Import: finds the folder holding the save (any depth: the Vita3K `.../savedata/PCSA00011` or `.../savedata/PCSF00024` folder, a parent of it, or the `save` folder of this port, also inside a zip), copies ONLY
   `data<NNNN>.bin`, `sce_sys/sdslot.dat`, `sce_sys/slot<N>.bin` (whitelist -> no path traversal; empty files are skipped; needs a non-empty data file), stages them in `<files>/save_import_tmp`, then moves the old
   `<files>/save` to `<files>/save_backup_<yyyyMMdd_HHmmss>/` (the 5 newest backups are kept) and renames the staged folder to `<files>/save`. Result dialog says what was imported / where the backup is.
   Run while the game is not running (launcher only). Untested on a phone (no SAF picker on the desktop); the logic compiles (javac against android-35) and the runtime half is verified on desktop (runtime_core_status.md).

@@ -4,7 +4,7 @@ Just want to play on Android? Start with the [quick start](README.md#quick-start
 For graphics problems, see [Android troubleshooting](#troubleshooting-and-diagnostics).
 
 Use a dump you made from your legally owned PS Vita copy of *Gravity Rush*
-(PCSA00011 version 01.01). Check the [game files and distribution notice](README.md#game-inputs-and-distribution)
+(PCSA00011 version 01.01 (US) or PCSF00024 version 01.00 (EU)). Check the [game files and distribution notice](README.md#game-inputs-and-distribution)
 before dumping or decrypting the game. Use the decrypted `eboot.bin.elf`,
 not the encrypted Vita `eboot.bin`. Do not publish private build inputs,
 signing material, intermediate outputs, or standard APKs.
@@ -59,7 +59,7 @@ Do not use `android/package_apk.sh` to verify FPS variants. Its fallback can cop
 
 ## Offline Android bootstrap
 
-Build the APK on a Linux host without a game dump, private importer header, analysis sidecars, or generated shaders. The bootstrap imports your PCSA00011 01.01 dump and builds the game on the phone. It ships no Vita keys. Choose either a decrypted ZIP or a PKG and matching license.
+Build the APK on a Linux host without a game dump, private importer header, analysis sidecars, or generated shaders. The bootstrap imports your PCSA00011 01.01 or PCSF00024 01.00 dump and builds the game on the phone. It ships no Vita keys. Choose either a decrypted ZIP or a PKG and matching license.
 
 The regular GitHub release is `gravity-rush-bootstrap-arm64.apk`. The
 [key-free Mali diagnostic build](#mali-diagnostic-build) is available from
@@ -128,7 +128,7 @@ Copy the ZIP to the phone and choose **Choose decrypted dump ZIP**. The launcher
 
 ### Import a PKG and license
 
-Copy your PCSA00011 01.01 `.pkg` and its matching `work.bin` or `.rif` to the phone. Choose **Import PKG + license** and select both files. You can paste a zRIF under **Other import options** instead of selecting a license file.
+Copy your PCSA00011 01.01 or PCSF00024 01.00 `.pkg` and its matching `work.bin` or `.rif` to the phone. Choose **Import PKG + license** and select both files. You can paste a zRIF under **Other import options** instead of selecting a license file.
 
 For the first import, connect to the internet and tap **Download Vita3K support and import**. No `.grkeys` file is required. The app tries the current Vita3K sources first and uses a tested, checksum-verified revision if that fails. The download is for PKG decryption, not compilation. It does not install Vita3K, upload your game or license, or keep the source files.
 
@@ -214,9 +214,9 @@ and later.
 
 | Save source | What to copy to the Android device |
 | --- | --- |
-| Retail PS Vita, raw backup | Copy the entire `ux0:user/00/savedata/PCSA00011` folder for your Vita user. Keep `data*.bin`, `sce_sys` (including `sealedkey` and `sdslot.dat`), and `sce_pfs` (including `files.db` and `icv.db`) together. Copy the folder as-is or zip it without changing its layout. |
-| Retail PS Vita, decrypted backup | Copy the decrypted `PCSA00011` folder or zip it. Keep the checkpoint files and their slot information, usually `sce_sys/sdslot.dat`. Plaintext saves do not need the Vita integrity files. |
-| Vita3K or Vita3K+ | Close the game. In the emulator's [configured data directory](https://github.com/Vita3K/Vita3K/wiki/Configuration), look under `ux0/user/<user>/savedata/PCSA00011`, often with `00` as the user. Copy that folder or zip it. Keep the slot metadata supplied by your emulator, such as `sce_sys/sdslot.dat` or `SlotParam_*.bin`, alongside the `data*.bin` files. On Android, if your file picker cannot see the emulator's private directory, export or copy the save to Downloads before importing it. |
+| Retail PS Vita, raw backup | Copy the entire `ux0:user/00/savedata/PCSA00011` folder (US) or `PCSF00024` folder (EU) for your Vita user. Keep `data*.bin`, `sce_sys` (including `sealedkey` and `sdslot.dat`), and `sce_pfs` (including `files.db` and `icv.db`) together. Copy the folder as-is or zip it without changing its layout. |
+| Retail PS Vita, decrypted backup | Copy the decrypted `PCSA00011` (US) or `PCSF00024` (EU) folder or zip it. Keep the checkpoint files and their slot information, usually `sce_sys/sdslot.dat`. Plaintext saves do not need the Vita integrity files. |
+| Vita3K or Vita3K+ | Close the game. In the emulator's [configured data directory](https://github.com/Vita3K/Vita3K/wiki/Configuration), look under `ux0/user/<user>/savedata/PCSA00011` (US) or `PCSF00024` (EU), often with `00` as the user. Copy that folder or zip it. Keep the slot metadata supplied by your emulator, such as `sce_sys/sdslot.dat` or `SlotParam_*.bin`, alongside the `data*.bin` files. On Android, if your file picker cannot see the emulator's private directory, export or copy the save to Downloads before importing it. |
 | Another Gravity Rush Recomp installation | On the source device, choose **Saves & data → Export save as ZIP**. Copy the resulting ZIP as-is. This also moves a save between the standard app and the bootstrap, which use separate storage. |
 
 1. Put the folder or ZIP somewhere Android's picker can read, such as Downloads.
@@ -306,7 +306,7 @@ installed app data.
 | Stutter, low frame rate, or flicker | Try **30 fps**, **1× internal resolution**, and **System driver** with the overlay off. Change one setting at a time when comparing runs. |
 | Black screen or crash | If you're using a custom driver, switch back to **System driver** and retry at **30 fps, 1×**. If a Pixel 7 still fails on System, [try MaliSX2](#try-malisx2-on-pixel-7). If the game was building rather than running, save the exact error. |
 | In-game menu is missing | See [how to open the menu on your version](#open-the-in-game-menu). If on-screen controls are hidden, use **Back**. |
-| Game text is in the wrong language | Starting with **0.4.1**, open **App & help → Game language**, choose a language, and relaunch the game. **Device language** follows Android's primary language and falls back to US English if unsupported. Leave the imported `args.txt` unchanged. An advanced `GR_LANG` override in `gr_env.txt` takes precedence over the launcher. |
+| Game text is in the wrong language | Starting with **0.4.1**, open **App & help → Game language**, choose a language, and relaunch the game. **Device language** follows Android's primary language and falls back to US English if unsupported. The picker offers the US package's languages (English, French, Spanish, Portuguese BR); an EU package (PCSF00024) ships German, en-GB, and Italian text, which **Device language** selects automatically. Leave the imported `args.txt` unchanged. An advanced `GR_LANG` override in `gr_env.txt` takes precedence over the launcher. |
 | Continue doesn't load imported progress | Follow the [save transfer guide](#import-and-export-saves) and keep the original backup. Report where it came from and whether the importer offered a checkpoint choice. |
 | Can't find a shared log or CSV | **0.4.0 and later** save a copy in **Downloads → Gravity Rush Diagnostics** when you choose to share it. **Off** and **Minimal** don't record a CSV in the regular build. On **0.3.9**, sharing hands the file to another app without saving a Downloads copy. |
 
@@ -432,7 +432,7 @@ minimum macOS version of its bundled tools. Install Apple’s Command Line
 Tools (`xcode-select --install`), open the macOS DMG, and drag **Gravity Rush**
 to **Applications**. Homebrew is needed to build the DMG, not to use it.
 
-- **Import a PKG:** Choose your owned PCSA00011 v01.01 PKG and its 512-byte
+- **Import a PKG:** Choose your owned PCSA00011 v01.01 or PCSF00024 v01.00 PKG and its 512-byte
   `work.bin` or RIF license. Choose **Download Vita3K sources and import**.
   The app fetches only the checksum-pinned source files used by Android’s
   tested fallback and decrypts on your Mac. It does not install Vita3K or
