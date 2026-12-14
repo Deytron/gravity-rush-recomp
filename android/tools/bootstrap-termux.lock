@@ -7,7 +7,7 @@ e21e2252c118718d9d44b060fda5eefc4c9401546b8d8461927ecba1ba4dda54  pool/main/g/gl
 f2f145d6135ad4843ac9670153be3e3944dc1e6f1736d46d2306c28f2b86f517  pool/main/liba/libandroid-support/libandroid-support_29-1_aarch64.deb
 4335d7f060650b0aabef545d1334c2f9f280223d5962e13c24a00ec934b794ba  pool/main/libb/libbz2/libbz2_1.0.8-8_aarch64.deb
 53d0b84a7ba7459024257cb94d5b136fe13ef858567f65a8064b35950799f2ca  pool/main/libc/libc++/libc++_30_aarch64.deb
-6c283eed576b98cc3568f99638156f8588f77d979579d03bef8683d6eb8601e1  pool/main/libc/libcrypt/libcrypt_0.2-6_aarch64.deb
+7b682171428cf10544313500367f918a02234b1647150db4358846640f1c1e0c  pool/main/libc/libcrypt/libcrypt_0.2-7_aarch64.deb
 ac744cb7cd047997da4410ca11d356ca9c952aa474b14a0032414d5677e0fbf1  pool/main/libe/libexpat/libexpat_2.11.0_aarch64.deb
 b02d4d1ce52c70c621f2c550d4b79b465b5ab4b89a0f29719657ccef946de73b  pool/main/libf/libffi/libffi_3.8.3_aarch64.deb
 a1c6323eff4f660e16ae6f5832356444b3269c19a4f61146355a49e7c4be5ed1  pool/main/libi/libiconv/libiconv_1.19.1_aarch64.deb
@@ -17,8 +17,8 @@ d315861bbcf716cfb088f53cddab9fb6a96430cc66769f79774cc69c2f53bcff  pool/main/libx
 6299c8fdff59dcff972f6b444805bcdb211c2bd797a64d2ddb3875e699f30630  pool/main/l/lld/lld_21.1.8-3_aarch64.deb
 f44bbfdc3d42ec0217bffa978309390e59cea5a48a9a83226d4a496c42ad0b99  pool/main/n/ncurses/ncurses_6.6.20260307+really6.5.20250830_aarch64.deb
 7393f369009be189b3d4ec1f9b16ebd57621d6a1b22949ae07685573950d1f37  pool/main/n/ncurses-ui-libs/ncurses-ui-libs_6.6.20260307+really6.5.20250830_aarch64.deb
-a2fb7856875e63ef6b90442752e05974813372c3ca86d2513a78ea43c67a0f8b  pool/main/o/openssl/openssl_1:3.6.5_aarch64.deb
-3564566fe6a74a2c3ddfb4787884f31ec3788fbb7d42b54fa6364be80a3a7b61  pool/main/p/python/python_3.14.10-2_aarch64.deb
+7fc9cc8ce4e8212cabb70d782dbfdebffab1a42a5f9aee15b706be19e51a5368  pool/main/o/openssl/openssl_1:4.1.1_aarch64.deb
+ecf63afa6691dd41f7438caa6ca1aea3ec1e45b385c22ef8c2f8d54a074300b8  pool/main/p/python/python_3.14.10-3_aarch64.deb
 a3265cd1cf7d04754f2fb683eaf5b21918263792fd714457127900c1d6d9bcd9  pool/main/t/termux-licenses/termux-licenses_2.2_all.deb
 e3027565ae50bcd8ba5113c988b589754ae192c9cc3e6afbe3e4ed7c06b2598e  pool/main/z/zlib/zlib_1.4_aarch64.deb
 c487af7d68664585cc5187330acc7a7a054614cb742fcbb1d8a62e214bb3368a  pool/main/z/zstd/zstd_1.6.0_aarch64.deb

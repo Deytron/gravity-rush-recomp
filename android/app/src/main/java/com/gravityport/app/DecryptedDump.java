@@ -152,7 +152,7 @@ final class DecryptedDump {
         Files.move(app, dest, StandardCopyOption.ATOMIC_MOVE);
     }
 
-    private static String markerTitle(Path marker) throws IOException {
+    static String markerTitle(Path marker) throws IOException {
         if (!Files.isRegularFile(marker)) return null;
         try (java.io.BufferedReader in = Files.newBufferedReader(marker)) {
             String line;
@@ -161,6 +161,17 @@ final class DecryptedDump {
             }
         }
         return null;
+    }
+
+    /** The installed package's title id from the importer's marker at the files root
+     *  (null when no marker exists). */
+    static String installedTitle(Path root) {
+        if (root == null) return null;
+        try {
+            return markerTitle(root.resolve("import_complete.txt"));
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     private static void verifyFile(Path path, BooleanSupplier cancelled) throws IOException {

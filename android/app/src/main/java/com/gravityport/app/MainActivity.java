@@ -177,10 +177,13 @@ public class MainActivity extends NativeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         if (!BuildConfig.GR_BOOTSTRAP) extractShaders();
-        // Set the default before NativeActivity starts the native game thread.
+        // Set the default before NativeActivity starts the native game thread. Device language maps
+        // the Android locale onto the installed package's supported languages (US default without a marker).
         Locale locale = getResources().getConfiguration().getLocales().get(0);
+        File filesDir = getExternalFilesDir(null);
+        int[] vitaIds = GameLanguages.forTitle(DecryptedDump.installedTitle(filesDir != null ? filesDir.toPath() : null));
         try {
-            Os.setenv("GR_LANG", Integer.toString(VitaLanguage.fromLocale(locale)), false);
+            Os.setenv("GR_LANG", Integer.toString(VitaLanguage.forLocale(locale, vitaIds)), false);
         } catch (ErrnoException e) {
             Log.w("GravityPort", "Could not set the Vita language from the Android locale", e);
         }

@@ -187,8 +187,10 @@ Settings save automatically and apply on the next **Play**. Switching between
 reopens setup without resetting your choices.
 
 In **0.4.1**, **App & help → Game language** defaults to **Device language**.
-You can choose US English, French, Spanish, or Brazilian Portuguese for the
-next launch. **Graphics → Startup** also lets you
+The picker offers the languages the installed package ships: the US package
+(PCSA00011) has English (US), French, Spanish, and Brazilian Portuguese; the
+EU package (PCSF00024) has German, Spanish, French, English (UK), and
+Italian. **Graphics → Startup** also lets you
 [skip the startup screens](BUILD.md#skip-startup-screens) without skipping the
 apple scene.
 

@@ -913,51 +913,62 @@ public class LauncherActivity extends Activity {
         setContentView(root);
     }
 
-    // Localizations shipped by the US package (PCSA00011); the EU package (PCSF00024) ships
-    // German, en-GB and Italian, which Device language reaches but this picker does not offer.
-    private enum GameLanguage {
-        DEVICE(-1, "Device language"),
-        ENGLISH(1, "English (US)"),
-        FRENCH(2, "Français"),
-        SPANISH(3, "Español"),
-        PORTUGUESE_BR(17, "Português (Brasil)");
-
-        final int vitaId;
-        final String label;
-
-        GameLanguage(int vitaId, String label) {
-            this.vitaId = vitaId;
-            this.label = label;
-        }
+    // Language options offered for the installed package. The US package (PCSA00011) ships
+    // English US, French, Spanish and Portuguese BR; the EU package (PCSF00024) ships German,
+    // Spanish, French, English GB and Italian. DecryptedDump.installedTitle reads the title id
+    // from the import marker; a saved choice invalid for the current title falls back to Device.
+    private int[] gameLanguageVitaIds() {
+        return GameLanguages.forTitle(DecryptedDump.installedTitle(new File(filesDir).toPath()));
     }
 
-    private GameLanguage selectedGameLanguage() {
-        int saved = prefs.getInt(P_GAME_LANGUAGE, GameLanguage.DEVICE.vitaId);
-        for (GameLanguage language : GameLanguage.values()) {
-            if (language.vitaId == saved) return language;
-        }
-        return GameLanguage.DEVICE;
+    private String gameLanguageLabel(int vitaId) {
+        return getString(switch (vitaId) {
+            case GameLanguages.DEVICE -> R.string.lang_device;
+            case 1 -> R.string.lang_en_us;
+            case 2 -> R.string.lang_fr;
+            case 3 -> R.string.lang_es;
+            case 4 -> R.string.lang_de;
+            case 5 -> R.string.lang_it;
+            case 17 -> R.string.lang_pt_br;
+            case 18 -> R.string.lang_en_gb;
+            default -> R.string.lang_device;
+        });
+    }
+
+    private int selectedGameLanguageVitaId() {
+        int saved = prefs.getInt(P_GAME_LANGUAGE, GameLanguages.DEVICE);
+        int[] supported = gameLanguageVitaIds();
+        return saved == GameLanguages.DEVICE || GameLanguages.supports(supported, saved)
+                ? saved : GameLanguages.DEVICE;
     }
 
     private void addGameLanguageSettings(LinearLayout col) {
         col.addView(section("Game language"));
         hint(col, "Applies on the next Play. Changes the game's language, not the launcher.");
-        Button button = actionButton(col, selectedGameLanguage().label, false, null);
+        Button button = actionButton(col, gameLanguageLabel(selectedGameLanguageVitaId()), false, null);
         button.setOnClickListener(v -> {
-            GameLanguage[] options = GameLanguage.values();
+            int[] supported = gameLanguageVitaIds();
+            int current = selectedGameLanguageVitaId();
+            int[] options = new int[supported.length + 1];
+            options[0] = GameLanguages.DEVICE;
+            System.arraycopy(supported, 0, options, 1, supported.length);
             String[] labels = new String[options.length];
-            for (GameLanguage option : options) labels[option.ordinal()] = option.label;
+            for (int i = 0; i < options.length; i++) labels[i] = gameLanguageLabel(options[i]);
             new AlertDialog.Builder(this)
                     .setTitle("Game language")
-                    .setSingleChoiceItems(labels, selectedGameLanguage().ordinal(), (dialog, which) -> {
-                        GameLanguage next = options[which];
-                        prefs.edit().putInt(P_GAME_LANGUAGE, next.vitaId).apply();
-                        button.setText(next.label);
+                    .setSingleChoiceItems(labels, indexOf(options, current), (dialog, which) -> {
+                        prefs.edit().putInt(P_GAME_LANGUAGE, options[which]).apply();
+                        button.setText(labels[which]);
                         dialog.dismiss();
                     })
                     .setNegativeButton(R.string.menu_cancel, null)
                     .show();
         });
+    }
+
+    private static int indexOf(int[] values, int value) {
+        for (int i = 0; i < values.length; i++) if (values[i] == value) return i;
+        return 0;
     }
 
     private void addDiagnosticsSettings(LinearLayout diagnostics) {
@@ -1357,9 +1368,9 @@ public class LauncherActivity extends Activity {
             sb.append("GR_ASPECT=").append(asp).append('\n');
         }
         sb.append("GR_FRAMERATE=").append(selectedFrameRate()).append('\n');
-        GameLanguage language = selectedGameLanguage();
-        if (language != GameLanguage.DEVICE) {
-            sb.append("GR_LANG=").append(language.vitaId).append('\n');
+        int language = selectedGameLanguageVitaId();
+        if (language != GameLanguages.DEVICE && GameLanguages.supports(gameLanguageVitaIds(), language)) {
+            sb.append("GR_LANG=").append(language).append('\n');
         }
         sb.append("GR_SKIP_STARTUP_SPLASHES=").append(prefs.getBoolean(P_SKIP_STARTUP_SPLASHES, false) ? 1 : 0).append('\n');
         if (prefs.getBoolean(P_PERF, false)) {

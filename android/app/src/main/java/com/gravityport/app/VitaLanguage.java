@@ -36,4 +36,13 @@ final class VitaLanguage {
             default -> ENGLISH_US;
         };
     }
+
+    /** Maps an Android locale to a language the given package actually ships, falling back to the
+     *  package's first supported language (US English; the EU package's first is German, its
+     *  English text is the GB variant). */
+    static int forLocale(Locale locale, int[] vitaIds) {
+        int lang = fromLocale(locale);
+        if (GameLanguages.supports(vitaIds, lang)) return lang;
+        return GameLanguages.fallback(vitaIds);
+    }
 }

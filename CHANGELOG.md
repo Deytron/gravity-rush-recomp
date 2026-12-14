@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **App & help → Game language** offers the installed package's languages: the US
+  package (PCSA00011) has English (US), French, Spanish, and Brazilian
+  Portuguese; the EU package (PCSF00024) has German, Spanish, French, English
+  (UK), and Italian. **Device language** maps Android's locale onto the
+  package's languages and falls back to the package's default when unsupported.
+  A saved language choice that doesn't exist for the installed package falls
+  back to **Device language**. The US package's behavior is unchanged.
+
 ## [Android bootstrap 0.4.1](https://github.com/notquite28/gravity-rush-recomp/releases/tag/bootstrap-v0.4.1) - 2026-12-13
 
 Android version code: `14`.
